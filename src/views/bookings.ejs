@@ -19,6 +19,13 @@
         No bookings have been created yet.
     </div>
 
+    <div
+        id="bookings-message"
+        class="bookings-state"
+        role="status"
+        aria-live="polite"
+    ></div>
+
     <div class="bookings-table-wrapper">
         <table id="bookings-table" hidden>
             <thead>
@@ -30,6 +37,7 @@
                     <th>Ticket Class</th>
                     <th>Passengers</th>
                     <th>Date Created</th>
+                    <th>Actions</th>
                 </tr>
             </thead>
 
@@ -46,6 +54,7 @@
             <td data-field="ticket-class"></td>
             <td data-field="passengers"></td>
             <td data-field="created-at"></td>
+            <td data-field="actions"></td>
         </tr>
     </template>
 </section>

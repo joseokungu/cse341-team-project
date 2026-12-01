@@ -179,12 +179,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 const hookBookingsCatalog = async () => {
+    const ticketClasses = ['standard', 'premium', 'first'];
+    const travelDays = [
+        'monday',
+        'tuesday',
+        'wednesday',
+        'thursday',
+        'friday',
+        'saturday',
+        'sunday',
+    ];
     const listEl = document.getElementById('bookings-list');
     const templateEl = document.getElementById('booking-row-template');
     const loadingEl = document.getElementById('bookings-loading');
     const errorEl = document.getElementById('bookings-error');
     const emptyEl = document.getElementById('bookings-empty');
     const tableEl = document.getElementById('bookings-table');
+    const messageEl = document.getElementById('bookings-message');
+
+    const showMessage = (message, isError = false) => {
+        if (!messageEl) {
+            return;
+        }
+
+        messageEl.textContent = message;
+        messageEl.classList.toggle('bookings-error', isError);
+    };
 
     // Only run on the bookings administration page.
     if (!listEl || !templateEl) {
@@ -242,6 +262,229 @@ const hookBookingsCatalog = async () => {
 
             row.querySelector('[data-field="created-at"]').textContent =
                 new Date(booking.createdAt).toLocaleDateString();
+
+            const actionsEl = row.querySelector('[data-field="actions"]');
+
+            const editButton = document.createElement('button');
+            editButton.type = 'button';
+            editButton.textContent = 'Edit';
+            editButton.className = 'booking-edit-button';
+
+            const deleteButton = document.createElement('button');
+            deleteButton.type = 'button';
+            deleteButton.textContent = 'Delete';
+            deleteButton.className = 'booking-delete-button';
+
+            actionsEl.append(editButton, deleteButton);
+
+            deleteButton.addEventListener('click', async () => {
+                const confirmed = window.confirm(
+                    `Are you sure you want to delete booking ${booking.id}?`
+                );
+
+                if (!confirmed) {
+                    return;
+                }
+
+                deleteButton.disabled = true;
+                editButton.disabled = true;
+
+                try {
+                    const response = await fetch(
+                        `/api/bookings/${encodeURIComponent(booking.id)}`,
+                        {
+                            method: 'DELETE',
+                        }
+                    );
+
+                    if (!response.ok) {
+                        throw new Error(`Failed to delete booking (${response.status})`);
+                    }
+
+                    const currentRow = actionsEl.closest('tr');
+                    currentRow.remove();
+
+                    showMessage(`Booking ${booking.id} deleted successfully.`);
+
+                    if (listEl.children.length === 0) {
+                        tableEl.hidden = true;
+                        emptyEl.hidden = false;
+                    }
+                } catch (error) {
+                    console.error('Error deleting booking:', error);
+                    showMessage(
+                        'Unable to delete this booking. Please try again.',
+                        true
+                    );
+                    deleteButton.disabled = false;
+                    editButton.disabled = false;
+                }
+            });
+
+            editButton.addEventListener('click', () => {
+                const currentRow = actionsEl.closest('tr');
+
+                if (!currentRow) {
+                    return;
+                }
+
+                const editRow = document.createElement('tr');
+                const editCell = document.createElement('td');
+
+                editCell.colSpan = 8;
+
+                const form = document.createElement('form');
+                form.className = 'booking-edit-form';
+
+                const createSelect = (name, labelText, options, selectedValue) => {
+                    const label = document.createElement('label');
+                    label.textContent = labelText;
+
+                    const select = document.createElement('select');
+                    select.name = name;
+                    select.required = true;
+
+                    options.forEach((optionValue) => {
+                        const option = document.createElement('option');
+                        option.value = optionValue;
+                        option.textContent = optionValue;
+                        option.selected = optionValue === selectedValue;
+                        select.appendChild(option);
+                    });
+
+                    label.appendChild(select);
+                    return label;
+                };
+
+                form.appendChild(
+                    createSelect('ticketClass', 'Ticket Class', ticketClasses, booking.ticketClass)
+                );
+
+                form.appendChild(
+                    createSelect('selectedDay', 'Travel Day', travelDays, booking.selectedDay)
+                );
+                const passengersContainer = document.createElement('div');
+                passengersContainer.className = 'booking-passengers-form';
+
+                booking.passengers.forEach((passenger, index) => {
+                    const passengerSection = document.createElement('fieldset');
+                    const legend = document.createElement('legend');
+
+                    legend.textContent = `Passenger ${index + 1}`;
+                    passengerSection.appendChild(legend);
+
+                    ['firstName', 'lastName', 'email', 'phone'].forEach((field) => {
+                        const label = document.createElement('label');
+                        label.textContent =
+                            field.charAt(0).toUpperCase() + field.slice(1);
+
+                        const input = document.createElement('input');
+                        input.type = field === 'email' ? 'email' : 'text';
+                        input.name = `passengers[${index}][${field}]`;
+                        input.value = passenger[field] || '';
+                        input.required = true;
+
+                        label.appendChild(input);
+                        passengerSection.appendChild(label);
+                    });
+
+                    passengersContainer.appendChild(passengerSection);
+                });
+
+                form.appendChild(passengersContainer);
+
+                const saveButton = document.createElement('button');
+                saveButton.type = 'submit';
+                saveButton.textContent = 'Save Changes';
+
+                const cancelButton = document.createElement('button');
+                cancelButton.type = 'button';
+                cancelButton.textContent = 'Cancel';
+
+                form.append(saveButton, cancelButton);
+
+                cancelButton.addEventListener('click', () => {
+                    editRow.remove();
+                    currentRow.hidden = false;
+                });
+
+                form.addEventListener('submit', async (event) => {
+                    event.preventDefault();
+
+                    const updatedBooking = {
+                        ticketClass: form.elements.ticketClass.value,
+                        selectedDay: form.elements.selectedDay.value,
+                        passengers: Array.from(
+                            form.querySelectorAll('fieldset'),
+                            (section) => ({
+                                firstName: section.querySelector('[name$="[firstName]"]').value.trim(),
+                                lastName: section.querySelector('[name$="[lastName]"]').value.trim(),
+                                email: section.querySelector('[name$="[email]"]').value.trim(),
+                                phone: section.querySelector('[name$="[phone]"]').value.trim(),
+                            })
+                        ),
+                    };
+
+                    saveButton.disabled = true;
+                    cancelButton.disabled = true;
+
+                    try {
+                        const response = await fetch(
+                            `/api/bookings/${encodeURIComponent(booking.id)}`,
+                            {
+                                method: 'PUT',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                },
+                                body: JSON.stringify(updatedBooking),
+                            }
+                        );
+
+                        if (!response.ok) {
+                            throw new Error(`Failed to update booking (${response.status})`);
+                        }
+
+                        const savedBooking = await response.json();
+
+                        booking.ticketClass = savedBooking.ticketClass;
+                        booking.selectedDay = savedBooking.selectedDay;
+                        booking.passengers = savedBooking.passengers;
+
+                        currentRow.querySelector('[data-field="day"]').textContent =
+                            savedBooking.selectedDay.charAt(0).toUpperCase() +
+                            savedBooking.selectedDay.slice(1);
+
+                        currentRow.querySelector('[data-field="ticket-class"]').textContent =
+                            savedBooking.ticketClass.charAt(0).toUpperCase() +
+                            savedBooking.ticketClass.slice(1);
+
+                        currentRow.querySelector('[data-field="passengers"]').textContent =
+                            savedBooking.passengers.length;
+
+                        editRow.remove();
+                        currentRow.hidden = false;
+
+                        showMessage(`Booking ${booking.id} updated successfully.`);
+                    } catch (error) {
+                        console.error('Error updating booking:', error);
+
+                        showMessage(
+                            'Unable to update this booking. Please check the information and try again.',
+                            true
+                        );
+
+                        saveButton.disabled = false;
+                        cancelButton.disabled = false;
+                    }
+                });
+
+
+                editCell.appendChild(form);
+                editRow.appendChild(editCell);
+
+                currentRow.after(editRow);
+                currentRow.hidden = true;
+            });
 
             fragment.appendChild(row);
         });
