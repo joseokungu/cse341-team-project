@@ -128,10 +128,13 @@ router.get('/api/trains', getAllTrains);
  * @openapi
  * /api/trips:
  *   get:
- *     summary: Get one page of trips
+ *     summary: Get one page of trips, optionally filtered or searched
  *     description: >
  *       Returns trips 10 at a time by default. The response includes the trips in
- *       `data`, paging details in `pagination`, and the sort that was applied in `query`.
+ *       `data`, paging details in `pagination`, and the sort and filters that were
+ *       applied in `query`. Filters can be combined. `totalItems` and `totalPages`
+ *       count only the trips that match them. `q` is a case-insensitive "contains"
+ *       search of the trip name and description, so `alp` finds "Alpine".
  *       Trips are always ordered by the chosen field, then by `id`, so pages never
  *       repeat or skip a trip. A page past the last page returns an empty `data` array.
  *     tags:
@@ -148,6 +151,29 @@ router.get('/api/trains', getAllTrains);
  *           enum: [name, region, distance, bestSeason]
  *           default: name
  *       - $ref: '#/components/parameters/Order'
+ *       - in: query
+ *         name: region
+ *         required: false
+ *         description: Only trips in this region.
+ *         schema:
+ *           type: string
+ *           enum: [central, hokkaido, kansai, northern]
+ *       - in: query
+ *         name: season
+ *         required: false
+ *         description: Only trips whose best season is this one.
+ *         schema:
+ *           type: string
+ *           enum: [spring, summer, autumn, winter]
+ *       - in: query
+ *         name: q
+ *         required: false
+ *         description: Keyword to look for in the trip name or description (1 to 100 characters).
+ *         schema:
+ *           type: string
+ *           minLength: 1
+ *           maxLength: 100
+ *           example: alpine
  *     responses:
  *       200:
  *         description: One page of trips
@@ -171,6 +197,15 @@ router.get('/api/trains', getAllTrains);
  *                     order:
  *                       type: string
  *                       example: asc
+ *                     region:
+ *                       type: string
+ *                       example: central
+ *                     season:
+ *                       type: string
+ *                       example: autumn
+ *                     q:
+ *                       type: string
+ *                       example: alpine
  *       400:
  *         description: A query parameter is not valid (the response names the field)
  *         content:

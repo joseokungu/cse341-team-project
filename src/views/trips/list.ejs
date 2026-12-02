@@ -1,19 +1,30 @@
 <%- include('../partials/header') %>
 <h1><%- title %></h1>
 
-<%# The filters are disabled until the API supports them (Issue 1b). With pagination,
-    filtering only the 10 trips the browser holds would give misleading results. %>
-<div id="filters">
-    Search by Region:
-    <select id="region-filter" disabled title="Filtering returns in the next update">
+<%# The dropdown options come from the same lists the API accepts (see the controller). %>
+<form id="trips-filters" role="search" novalidate>
+    <label for="region-filter">Region:</label>
+    <select id="region-filter">
         <option value="all">All Regions</option>
+        <% regions.forEach((region) => { %>
+            <option value="<%= region %>"><%= region.charAt(0).toUpperCase() + region.slice(1) %></option>
+        <% }) %>
     </select>
 
-    Search by Season:
-    <select id="season-filter" disabled title="Filtering returns in the next update">
+    <label for="season-filter">Season:</label>
+    <select id="season-filter">
         <option value="all">Any Season</option>
+        <% seasons.forEach((season) => { %>
+            <option value="<%= season %>"><%= season.charAt(0).toUpperCase() + season.slice(1) %></option>
+        <% }) %>
     </select>
-</div>
+
+    <label for="trip-search">Search:</label>
+    <input id="trip-search" type="search" name="q" maxlength="100"
+        placeholder="Name or description">
+    <button type="submit" id="trips-search-button">Search</button>
+    <button type="button" id="trips-clear">Clear</button>
+</form>
 
 <section class="trips-catalog" aria-live="polite">
     <div class="trips-state" id="trips-loading">Loading trips...</div>
