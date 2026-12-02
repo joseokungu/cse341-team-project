@@ -24,7 +24,7 @@ import {
 
 import { dashboardPage } from '../controllers/dashboard.js';
 
-import { requirePageRole } from '../middleware/auth.js';
+import { requirePageLogin } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -47,7 +47,7 @@ router.get('/trips/confirmation/:confirmationId', bookingConfirmationPage);
 
 router.get('/500', testErrorPage);
 
-router.get('/bookings-admin', requirePageRole('admin'), bookingsAdminPage);
+router.get('/bookings-admin', requirePageLogin('admin'), bookingsAdminPage);
 router.get('/logout', logoutUser);
 
 // Temporary authentication guard for local integration testing.

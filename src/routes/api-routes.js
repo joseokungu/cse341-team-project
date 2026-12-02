@@ -14,9 +14,13 @@
 // matches the one in its OpenAPI comment exactly.
 import { Router } from 'express';
 import { getAllTrains } from '../controllers/trains.js';
-import { getAllBookings } from '../controllers/bookings.js';
+import {
+  getAllBookings,
+  updateBookingById,
+  deleteBookingById,
+} from '../controllers/bookings.js';
 import { getAllTrips, getTripById } from '../controllers/trips.js';
-import { requireApiRole } from '../middleware/auth.js';
+import { requireApiLogin } from '../middleware/auth.js';
 import {
   getSchedulesForTrip,
   getSchedulesForTripAndMonth,
@@ -193,6 +197,8 @@ router.get('/api/trips/:id', getTripById);
  *     summary: Get all bookings
  *     tags:
  *       - Bookings
+ *     security:
+ *       - cookieAuth: []
  *     responses:
  *       200:
  *         description: A JSON array of bookings
@@ -246,13 +252,110 @@ router.get('/api/trips/:id', getTripById);
  *             schema:
  *               $ref: '#/components/schemas/Error'
  *       403:
- *         description: User does not have permission to access bookings
+ *         description: Access to the requested bookings is forbidden
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.get('/api/bookings', requireApiRole('admin'), getAllBookings);
+router.get('/api/bookings', requireApiLogin(), getAllBookings);
+
+/**
+ * @openapi
+ * /api/bookings/{id}:
+ *   put:
+ *     summary: Update an existing booking
+ *     tags:
+ *       - Bookings
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: Booking confirmation code
+ *         schema:
+ *           type: string
+ *           example: JRABC12345
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               ticketClass:
+ *                 type: string
+ *                 enum: [standard, premium, first]
+ *               selectedDay:
+ *                 type: string
+ *               passengers:
+ *                 type: array
+ *                 minItems: 1
+ *                 maxItems: 8
+ *                 items:
+ *                   type: object
+ *                   required:
+ *                     - firstName
+ *                     - lastName
+ *                     - email
+ *                     - phone
+ *                   properties:
+ *                     firstName:
+ *                       type: string
+ *                     lastName:
+ *                       type: string
+ *                     email:
+ *                       type: string
+ *                     phone:
+ *                       type: string
+ *     responses:
+ *       200:
+ *         description: Booking updated successfully
+ *       400:
+ *         description: Invalid booking information
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: User is not authorized to update this booking
+ *       404:
+ *         description: Booking not found
+ *       500:
+ *         description: Unexpected server error
+ */
+router.put('/api/bookings/:id', requireApiLogin(), updateBookingById);
+
+
+/**
+ * @openapi
+ * /api/bookings/{id}:
+ *   delete:
+ *     summary: Delete an existing booking
+ *     tags:
+ *       - Bookings
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: Booking confirmation code
+ *         schema:
+ *           type: string
+ *           example: JRABC12345
+ *     responses:
+ *       204:
+ *         description: Booking deleted successfully
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: User is not authorized to delete this booking
+ *       404:
+ *         description: Booking not found
+ *       500:
+ *         description: Unexpected server error
+ */
+router.delete('/api/bookings/:id', requireApiLogin(), deleteBookingById);
 
 
 /**
