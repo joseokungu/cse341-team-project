@@ -4,6 +4,8 @@
 // committed file, so it is not generated during deployment.
 //
 // Foundation change: this is a new file.
+// Week 5 change: added shared Page, Limit, Order parameters and Pagination,
+// QueryError schemas for the paginated list routes.
 import { writeFileSync } from 'node:fs';
 import swaggerJsdoc from 'swagger-jsdoc';
 
@@ -23,6 +25,32 @@ const options = {
       }
     ],
     components: {
+      // Shared query parameters. Routes reference them with
+      // - $ref: '#/components/parameters/Page'
+      parameters: {
+        Page: {
+          name: 'page',
+          in: 'query',
+          required: false,
+          description: 'Page number, starting at 1.',
+          schema: { type: 'integer', minimum: 1, default: 1 }
+        },
+        Limit: {
+          name: 'limit',
+          in: 'query',
+          required: false,
+          description: 'Items per page (1 to 50).',
+          schema: { type: 'integer', minimum: 1, maximum: 50, default: 10 }
+        },
+        Order: {
+          name: 'order',
+          in: 'query',
+          required: false,
+          description: 'Sort direction.',
+          schema: { type: 'string', enum: ['asc', 'desc'] }
+        }
+      },
+
       schemas: {
         // Shared error shape. Routes reference it with
         // $ref: '#/components/schemas/Error'. It matches the controllers, which
@@ -34,6 +62,26 @@ const options = {
               type: 'string',
               example: 'Failed to fetch trains'
             }
+          }
+        },
+        // Error for an invalid query parameter (status 400).
+        QueryError: {
+          type: 'object',
+          properties: {
+            error: { type: 'string', example: 'limit must be at most 50' },
+            field: { type: 'string', example: 'limit' }
+          }
+        },
+        // The pagination block returned by every paginated list route.
+        Pagination: {
+          type: 'object',
+          properties: {
+            page: { type: 'integer', example: 1 },
+            limit: { type: 'integer', example: 10 },
+            totalItems: { type: 'integer', example: 6 },
+            totalPages: { type: 'integer', example: 1 },
+            hasNextPage: { type: 'boolean', example: false },
+            hasPreviousPage: { type: 'boolean', example: false }
           }
         }
       }
