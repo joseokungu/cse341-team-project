@@ -235,20 +235,79 @@
     },
     "/api/trips": {
       "get": {
-        "summary": "Get all trips",
+        "summary": "Get one page of trips",
+        "description": "Returns trips 10 at a time by default. The response includes the trips in `data`, paging details in `pagination`, and the sort that was applied in `query`. Trips are always ordered by the chosen field, then by `id`, so pages never repeat or skip a trip. A page past the last page returns an empty `data` array.\n",
         "tags": [
           "Trips"
         ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "description": "Field to sort by.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "name",
+                "region",
+                "distance",
+                "bestSeason"
+              ],
+              "default": "name"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "A JSON array of trips",
+            "description": "One page of trips",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Trip"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Trip"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Pagination"
+                    },
+                    "query": {
+                      "type": "object",
+                      "properties": {
+                        "sort": {
+                          "type": "string",
+                          "example": "name"
+                        },
+                        "order": {
+                          "type": "string",
+                          "example": "asc"
+                        }
+                      }
+                    }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A query parameter is not valid (the response names the field)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryError"
                 }
               }
             }
