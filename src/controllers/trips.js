@@ -1,7 +1,15 @@
 import {
   getTripById as findTripById,
-  getAllTrips as findAllTrips,
+  getTripsPage as findTripsPage,
 } from "../models/trips.js";
+import {
+  buildPagination,
+  buildSort,
+  parsePagination,
+} from "../includes/query-params.js";
+
+// Fields a client may sort the trip list by. Anything else is a 400.
+const TRIP_SORT_FIELDS = ["name", "region", "distance", "bestSeason"];
 
 
 export async function getTripById(req, res) {
@@ -20,9 +28,31 @@ export async function getTripById(req, res) {
 }
 
 export async function getAllTrips(req, res) {
+  const parsed = parsePagination(req.query, {
+    allowedSortFields: TRIP_SORT_FIELDS,
+    defaultSort: "name",
+  });
+
+  if (!parsed.ok) {
+    return res.status(400).json(parsed.body);
+  }
+
+  const { page, limit, skip, sort, order } = parsed.value;
+
   try {
-    const trips = await findAllTrips();
-    return res.status(200).json(trips);
+    const { items, totalItems } = await findTripsPage({
+      filter: {},
+      // "id" is the tiebreaker, so trips with equal values keep a stable order.
+      sort: buildSort(sort, order, "id"),
+      skip,
+      limit,
+    });
+
+    return res.status(200).json({
+      data: items,
+      pagination: buildPagination({ page, limit, totalItems }),
+      query: { sort, order },
+    });
   } catch (error) {
     console.error("Error fetching trips:", error);
     return res.status(500).json({ error: "Failed to fetch trips" });

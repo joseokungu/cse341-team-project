@@ -1,14 +1,16 @@
 <%- include('../partials/header') %>
 <h1><%- title %></h1>
 
+<%# The filters are disabled until the API supports them (Issue 1b). With pagination,
+    filtering only the 10 trips the browser holds would give misleading results. %>
 <div id="filters">
     Search by Region:
-    <select id="region-filter">
+    <select id="region-filter" disabled title="Filtering returns in the next update">
         <option value="all">All Regions</option>
     </select>
 
     Search by Season:
-    <select id="season-filter">
+    <select id="season-filter" disabled title="Filtering returns in the next update">
         <option value="all">Any Season</option>
     </select>
 </div>
@@ -18,6 +20,13 @@
     <div class="trips-state" id="trips-empty" hidden>No trips match your filters.</div>
     <div class="trips-state trips-error" id="trips-error" hidden>Unable to load trips right now. Please try again in a moment.</div>
     <div class="routes-grid" id="trips-list"></div>
+
+    <nav id="trips-pagination" class="trips-pagination" aria-label="Trip pages" hidden>
+        <button type="button" id="trips-prev">Previous</button>
+        <span id="trips-page-label"></span>
+        <button type="button" id="trips-next">Next</button>
+        <p id="trips-summary" role="status"></p>
+    </nav>
 
     <template id="trip-card-template">
         <div class="route-card">
