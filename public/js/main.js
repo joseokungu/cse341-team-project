@@ -274,6 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
     hookTrainsCatalog();
     hookBookingsCatalog();
     hookSchedulesCatalog();
+    hookUsersCatalog();
 });
 
 
@@ -699,4 +700,149 @@ const hookSchedulesCatalog = () => {
 
     monthSelect.addEventListener('change', loadSchedules);
     loadSchedules();
+};
+
+
+const hookUsersCatalog = async () => {
+    const listEl = document.getElementById('users-list');
+    const templateEl = document.getElementById('user-row-template');
+    const loadingEl = document.getElementById('users-loading');
+    const errorEl = document.getElementById('users-error');
+    const emptyEl = document.getElementById('users-empty');
+    const tableEl = document.getElementById('users-table');
+    const paginationEl = document.getElementById('users-pagination');
+    const pageInfoEl = document.getElementById('users-page-info');
+    const pageNumberEl = document.getElementById('users-page-number');
+    const previousButton = document.getElementById('users-prev');
+    const nextButton = document.getElementById('users-next');
+    const messageEl = document.getElementById('users-message');
+
+    // Only run on the users administration page.
+    if (!listEl || !templateEl) {
+        return;
+    }
+    const limit = 10;
+    const urlParams = new URLSearchParams(window.location.search);
+    const requestedPage = Number(urlParams.get('page'));
+
+    let currentPage =
+        Number.isInteger(requestedPage) && requestedPage > 0
+            ? requestedPage
+            : 1;
+
+    const loadUsers = async () => {
+        window.history.replaceState(
+            {},
+            '',
+            `?page=${currentPage}&limit=${limit}`
+        );
+        loadingEl.hidden = false;
+        errorEl.hidden = true;
+        emptyEl.hidden = true;
+        tableEl.hidden = true;
+        paginationEl.hidden = true;
+
+        try {
+            const response = await fetch(
+                `/api/users?page=${currentPage}&limit=${limit}`
+            );
+
+            if (!response.ok) {
+                throw new Error(`Failed to load users (${response.status})`);
+            }
+
+            const result = await response.json();
+
+            if (
+                !Array.isArray(result.data) ||
+                !result.pagination
+            ) {
+                throw new Error('Invalid users response');
+            }
+
+            const { data: users, pagination } = result;
+            messageEl.textContent = 'Users loaded successfully.';
+
+            loadingEl.hidden = true;
+            listEl.replaceChildren();
+
+            if (users.length === 0) {
+                emptyEl.hidden = false;
+            } else {
+                const fragment = document.createDocumentFragment();
+
+                users.forEach((user) => {
+                    const row = templateEl.content.cloneNode(true);
+
+                    row.querySelector('[data-field="display-name"]').textContent =
+                        user.displayName;
+
+                    row.querySelector('[data-field="username"]').textContent =
+                        user.username;
+
+                    row.querySelector('[data-field="email"]').textContent =
+                        user.email;
+
+                    row.querySelector('[data-field="role"]').textContent =
+                        user.role?.name ?? 'Unknown';
+
+                    row.querySelector('[data-field="created-at"]').textContent =
+                        user.createdAt
+                            ? new Date(user.createdAt).toLocaleDateString()
+                            : 'Unknown';
+
+                    fragment.appendChild(row);
+                });
+
+                listEl.replaceChildren(fragment);
+                tableEl.hidden = false;
+            }
+
+            const start =
+                pagination.totalItems === 0
+                    ? 0
+                    : (pagination.page - 1) * pagination.limit + 1;
+
+            const end = Math.min(
+                pagination.page * pagination.limit,
+                pagination.totalItems
+            );
+
+            pageInfoEl.textContent =
+                `Showing ${start} to ${end} of ${pagination.totalItems} users`;
+
+            pageNumberEl.textContent =
+                `Page ${pagination.page} of ${pagination.totalPages}`;
+
+            previousButton.disabled = !pagination.hasPreviousPage;
+            nextButton.disabled = !pagination.hasNextPage;
+
+            paginationEl.hidden = false;
+        } catch (error) {
+            console.error('Error loading users:', error);
+
+            loadingEl.hidden = true;
+            errorEl.hidden = false;
+            errorEl.textContent =
+                'Unable to load users right now. Please try again later.';
+
+            if (messageEl) {
+                messageEl.textContent = 'Users could not be loaded.';
+            }
+        }
+    };
+
+    previousButton.addEventListener('click', () => {
+        if (currentPage > 1) {
+            currentPage -= 1;
+            loadUsers();
+        }
+    });
+
+    nextButton.addEventListener('click', () => {
+        currentPage += 1;
+        loadUsers();
+    });
+
+    loadUsers();
 };
