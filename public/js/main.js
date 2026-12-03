@@ -716,6 +716,10 @@ const hookUsersCatalog = async () => {
     const previousButton = document.getElementById('users-prev');
     const nextButton = document.getElementById('users-next');
     const messageEl = document.getElementById('users-message');
+    const roleFilterEl = document.getElementById('users-role-filter');
+    const searchInputEl = document.getElementById('users-search');
+    const searchButton = document.getElementById('users-search-button');
+    const clearButton = document.getElementById('users-clear-button');
 
     // Only run on the users administration page.
     if (!listEl || !templateEl) {
@@ -724,6 +728,11 @@ const hookUsersCatalog = async () => {
     const limit = 10;
     const urlParams = new URLSearchParams(window.location.search);
     const requestedPage = Number(urlParams.get('page'));
+    const requestedRole = urlParams.get('role') || '';
+    const requestedSearch = urlParams.get('q') || '';
+
+    roleFilterEl.value = requestedRole;
+    searchInputEl.value = requestedSearch;
 
     let currentPage =
         Number.isInteger(requestedPage) && requestedPage > 0
@@ -731,11 +740,20 @@ const hookUsersCatalog = async () => {
             : 1;
 
     const loadUsers = async () => {
-        window.history.replaceState(
-            {},
-            '',
-            `?page=${currentPage}&limit=${limit}`
-        );
+        const params = new URLSearchParams({
+            page: currentPage,
+            limit,
+        });
+
+        if (roleFilterEl.value) {
+            params.set('role', roleFilterEl.value);
+        }
+
+        if (searchInputEl.value.trim()) {
+            params.set('q', searchInputEl.value.trim());
+        }
+
+        window.history.replaceState({}, '', `?${params.toString()}`);
         loadingEl.hidden = false;
         errorEl.hidden = true;
         emptyEl.hidden = true;
@@ -744,7 +762,7 @@ const hookUsersCatalog = async () => {
 
         try {
             const response = await fetch(
-                `/api/users?page=${currentPage}&limit=${limit}`
+                `/api/users?${params.toString()}`
             );
 
             if (!response.ok) {
@@ -842,6 +860,26 @@ const hookUsersCatalog = async () => {
     nextButton.addEventListener('click', () => {
         currentPage += 1;
         loadUsers();
+    });
+    searchButton.addEventListener('click', () => {
+        currentPage = 1;
+        loadUsers();
+    });
+    clearButton.addEventListener('click', () => {
+        roleFilterEl.value = '';
+        searchInputEl.value = '';
+        currentPage = 1;
+        loadUsers();
+    });
+    roleFilterEl.addEventListener('change', () => {
+        currentPage = 1;
+        loadUsers();
+    });
+    searchInputEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            currentPage = 1;
+            loadUsers();
+        }
     });
 
     loadUsers();

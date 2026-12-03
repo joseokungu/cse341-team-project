@@ -1,4 +1,3 @@
-
 <%- include('./partials/header') %>
 
 <section class="users-hero">
@@ -16,7 +15,7 @@
     <div id="users-error" class="users-state users-error" hidden></div>
 
     <div id="users-empty" class="users-state" hidden>
-        No users have been found.
+        No users match your search. Use the Clear button to reset filters.
     </div>
 
     <div
@@ -25,6 +24,26 @@
         role="status"
         aria-live="polite"
     ></div>
+
+    <div id="users-filters" class="users-filters">
+        <label for="users-role-filter">Filter by role</label>
+        <select id="users-role-filter">
+            <option value="">All roles</option>
+            <option value="customer">Customer</option>
+            <option value="admin">Admin</option>
+        </select>
+
+        <label for="users-search">Search users</label>
+        <input
+            id="users-search"
+            type="search"
+            placeholder="Search by name, username, or email"
+            maxlength="100"
+        >
+
+        <button id="users-search-button" type="button">Search</button>
+        <button id="users-clear-button" type="button">Clear</button>
+    </div>
 
     <div class="users-table-wrapper">
         <table id="users-table" hidden>
