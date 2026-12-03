@@ -31,6 +31,43 @@
         color: #8f1f1f;
     }
 
+    .users-filters {
+        display: flex;
+        align-items: end;
+        flex-wrap: wrap;
+        gap: var(--space-md);
+        margin-block: var(--space-lg);
+
+        label {
+            color: var(--clr-text-primary);
+            font-weight: 600;
+        }
+
+        select,
+        input {
+            min-height: 42px;
+            padding: var(--space-sm) var(--space-md);
+            border: 1px solid var(--clr-border);
+            border-radius: var(--radius-md);
+            background: var(--clr-background);
+            color: var(--clr-text-primary);
+        }
+
+        button {
+            min-height: 42px;
+            padding: var(--space-sm) var(--space-lg);
+            border: 1px solid var(--clr-primary);
+            border-radius: var(--radius-md);
+            background: var(--clr-primary);
+            color: var(--clr-text-alt-primary);
+            cursor: pointer;
+
+            &:hover {
+                background: var(--clr-accent);
+            }
+        }
+    }
+
     .users-table-wrapper {
         width: 100%;
         overflow-x: auto;

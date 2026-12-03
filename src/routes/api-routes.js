@@ -64,6 +64,18 @@ const router = Router()
  *           type: string
  *           enum: [asc, desc]
  *           default: asc
+ *       - in: query
+ *         name: role
+ *         description: Filter users by role name
+ *         schema:
+ *           type: string
+ *           enum: [customer, admin]
+ *       - in: query
+ *         name: q
+ *         description: Search by display name, username, or email (case-insensitive)
+ *         schema:
+ *           type: string
+ *           maxLength: 100
  *     responses:
  *       200:
  *         description: Paginated users. Admins receive all users; customers receive only their own account.
@@ -117,8 +129,14 @@ const router = Router()
  *                       type: string
  *                     order:
  *                       type: string
+ *                     role:
+ *                       type: string
+ *                       enum: [customer, admin]
+ *                     q:
+ *                       type: string
+ *                       description: Applied keyword search
  *       400:
- *         description: Invalid pagination or sorting parameters
+ *         description: Invalid pagination, sorting, role, or search parameters
  *       401:
  *         description: Authentication required
  *       500:

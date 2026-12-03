@@ -1,9 +1,12 @@
-
 import { getUsersPage as findUsersPage } from "../models/users.js";
+import { getRoleByName } from "../models/roles.js";
 import {
   buildPagination,
   buildSort,
   parsePagination,
+  parseSearchText,
+  parseEnumValue,
+  escapeRegex,
 } from "../includes/query-params.js";
 
 // Fields a client may sort the users list by.
@@ -20,14 +23,63 @@ export async function getAllUsers(req, res) {
     return res.status(400).json(parsed.body);
   }
 
+  const roleFilter = parseEnumValue(
+    req.query.role,
+    ["customer", "admin"],
+    "role",
+  );
+
+  if (!roleFilter.ok) {
+    return res.status(400).json(roleFilter.body);
+  }
+
+  const searchFilter = parseSearchText(req.query.q);
+
+  if (!searchFilter.ok) {
+    return res.status(400).json(searchFilter.body);
+  }
+
   const { page, limit, skip, sort, order } = parsed.value;
+  const roleName = roleFilter.value;
+  const searchText = searchFilter.value;
 
   try {
     // Admins see all users; customers see only their own account.
-    const filter =
-      req.user.role === "admin"
-        ? {}
-        : { _id: req.user.id };
+    const conditions = [];
+
+    // Preserve the existing access restrictions.
+    if (req.user.role !== "admin") {
+      conditions.push({ _id: req.user.id });
+    }
+
+    // Filter by the role's MongoDB ID, resolved from its name.
+    if (roleName) {
+      const selectedRole = await getRoleByName(roleName);
+
+      if (!selectedRole) {
+        return res.status(400).json({
+          error: `Unknown role: ${roleName}`,
+          field: "role",
+        });
+      }
+
+      conditions.push({ role: selectedRole._id });
+    }
+
+    // Search display name, username, and email.
+    if (searchText) {
+      const escapedSearch = escapeRegex(searchText);
+
+      conditions.push({
+        $or: [
+          { displayName: { $regex: escapedSearch, $options: "i" } },
+          { username: { $regex: escapedSearch, $options: "i" } },
+          { email: { $regex: escapedSearch, $options: "i" } },
+        ],
+      });
+    }
+
+    const filter = conditions.length > 0 ? { $and: conditions } : {};
 
     const { items, totalItems } = await findUsersPage({
       filter,
@@ -42,6 +94,8 @@ export async function getAllUsers(req, res) {
       query: {
         sort,
         order,
+        ...(roleName ? { role: roleName } : {}),
+        ...(searchText ? { q: searchText } : {}),
       },
     });
   } catch (error) {
