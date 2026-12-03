@@ -1,8 +1,13 @@
-// Trip list page: loads one page of trips at a time from /api/trips and wires the
-// Previous and Next buttons. The page number (and an optional limit) live in the URL,
-// so a page can be bookmarked, and the browser's Back button steps through pages.
-// The region and season dropdowns are disabled until Issue 1b connects them to the API.
+// Trip list page: loads one page of trips at a time from /api/trips, with an optional
+// region, season, and keyword filter. The filters, page number, and an optional limit
+// all live in the URL, so a filtered page can be bookmarked and the browser's Back
+// button steps through earlier pages and searches.
 const hookTripsCatalog = async () => {
+    const formEl = document.getElementById('trips-filters');
+    const regionSelect = document.getElementById('region-filter');
+    const seasonSelect = document.getElementById('season-filter');
+    const searchInput = document.getElementById('trip-search');
+    const clearButton = document.getElementById('trips-clear');
     const listEl = document.getElementById('trips-list');
     const templateEl = document.getElementById('trip-card-template');
     const loadingEl = document.getElementById('trips-loading');
@@ -14,23 +19,53 @@ const hookTripsCatalog = async () => {
     const pageLabelEl = document.getElementById('trips-page-label');
     const summaryEl = document.getElementById('trips-summary');
 
-    if (!listEl || !templateEl || !navEl || !prevButton || !nextButton) {
+    if (!formEl || !regionSelect || !seasonSelect || !searchInput || !clearButton ||
+        !listEl || !templateEl || !navEl || !prevButton || !nextButton) {
         return;
     }
 
-    // Only plain whole numbers are passed on. Anything else falls back to the default,
-    // so a hand-edited URL such as ?page=abc still shows the first page.
+    // Only values the page itself offers are sent to the API, so a hand-edited URL such
+    // as ?region=mars or ?page=abc falls back to the default instead of showing an error.
     const readWholeNumber = (value) => (/^\d+$/.test(value ?? '') ? value : null);
+    const readChoice = (select, value) =>
+        ([...select.options].some((option) => option.value === value) ? value : 'all');
+
     const readUrlState = () => {
         const params = new URL(window.location.href).searchParams;
         return {
             page: Number(readWholeNumber(params.get('page')) ?? 1) || 1,
             limit: readWholeNumber(params.get('limit')),
+            region: readChoice(regionSelect, params.get('region')),
+            season: readChoice(seasonSelect, params.get('season')),
+            q: (params.get('q') ?? '').trim().slice(0, 100),
         };
     };
 
-    const limitFromUrl = readUrlState().limit;
-    let currentPage = readUrlState().page;
+    const state = readUrlState();
+
+    // Builds the query string. Filters left at their default are left out entirely.
+    const buildParams = (page) => {
+        const params = new URLSearchParams({ page: String(page) });
+        if (state.limit) {
+            params.set('limit', state.limit);
+        }
+        if (state.region !== 'all') {
+            params.set('region', state.region);
+        }
+        if (state.season !== 'all') {
+            params.set('season', state.season);
+        }
+        if (state.q) {
+            params.set('q', state.q);
+        }
+        return params;
+    };
+
+    const showStateInControls = () => {
+        regionSelect.value = state.region;
+        seasonSelect.value = state.season;
+        searchInput.value = state.q;
+    };
 
     const renderTrips = (trips) => {
         const fragment = document.createDocumentFragment();
@@ -86,15 +121,12 @@ const hookTripsCatalog = async () => {
         }
 
         const url = new URL(window.location.href);
-        url.searchParams.set('page', String(page));
-        if (limitFromUrl) {
-            url.searchParams.set('limit', limitFromUrl);
-        }
+        url.search = buildParams(page).toString();
         const method = mode === 'push' ? 'pushState' : 'replaceState';
         window.history[method](null, '', url);
     };
 
-    // mode: 'replace' (first load), 'push' (button click), or 'none' (Back/Forward).
+    // mode: 'replace' (first load), 'push' (a click or search), or 'none' (Back/Forward).
     const loadPage = async (page, mode) => {
         loadingEl.hidden = false;
         errorEl.hidden = true;
@@ -103,12 +135,7 @@ const hookTripsCatalog = async () => {
         nextButton.disabled = true;
 
         try {
-            const params = new URLSearchParams({ page: String(page) });
-            if (limitFromUrl) {
-                params.set('limit', limitFromUrl);
-            }
-
-            const response = await fetch(`/api/trips?${params}`);
+            const response = await fetch(`/api/trips?${buildParams(page)}`);
             if (!response.ok) {
                 throw new Error(`Failed to load trips (${response.status})`);
             }
@@ -125,7 +152,7 @@ const hookTripsCatalog = async () => {
                 return loadPage(pagination.totalPages, mode === 'push' ? 'push' : 'replace');
             }
 
-            currentPage = pagination.page;
+            state.page = pagination.page;
             updateUrl(pagination.page, mode);
             renderTrips(body.data);
             loadingEl.hidden = true;
@@ -148,20 +175,45 @@ const hookTripsCatalog = async () => {
         return undefined;
     };
 
-    // currentPage is taken from the last response. The buttons are disabled while a
+    // Changing a filter or searching always starts again from page 1.
+    const applyFilters = async () => {
+        state.region = regionSelect.value;
+        state.season = seasonSelect.value;
+        state.q = searchInput.value.trim().slice(0, 100);
+        showStateInControls();
+        await loadPage(1, 'push');
+    };
+
+    regionSelect.addEventListener('change', applyFilters);
+    seasonSelect.addEventListener('change', applyFilters);
+    formEl.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        await applyFilters();
+    });
+    clearButton.addEventListener('click', async () => {
+        regionSelect.value = 'all';
+        seasonSelect.value = 'all';
+        searchInput.value = '';
+        await applyFilters();
+    });
+
+    // state.page is taken from the last response. The page buttons are disabled while a
     // request is running, so a double click cannot skip a page.
     prevButton.addEventListener('click', async () => {
-        await loadPage(currentPage - 1, 'push');
+        await loadPage(state.page - 1, 'push');
     });
     nextButton.addEventListener('click', async () => {
-        await loadPage(currentPage + 1, 'push');
+        await loadPage(state.page + 1, 'push');
     });
 
     window.addEventListener('popstate', async () => {
-        await loadPage(readUrlState().page, 'none');
+        Object.assign(state, readUrlState());
+        showStateInControls();
+        await loadPage(state.page, 'none');
     });
 
-    await loadPage(currentPage, 'replace');
+    showStateInControls();
+    await loadPage(state.page, 'replace');
 };
 
 const hookTrainsCatalog = async () => {
