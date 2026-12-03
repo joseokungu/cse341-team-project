@@ -1,24 +1,67 @@
 import {
-  getAllBookings as findAllBookings,
-  getBookingsByPassengerEmail,
+  getBookingsPage,
   createBooking,
   getBookingById as findBookingById,
   updateBooking,
   deleteBooking,
 } from "../models/bookings.js";
 
+import {
+  parsePagination,
+  buildSort,
+  buildPagination,
+} from "../includes/query-params.js";
+
 import { getDb } from "../db/connect.js";
 import { generateConfirmationCode } from "../includes/helpers.js";
 
-// Retrieve all bookings and return them as JSON.
+// Retrieve paginated bookings based on user permissions.
 export async function getAllBookings(req, res) {
   try {
-    const bookings =
-      req.user.role === "admin"
-        ? await findAllBookings()
-        : await getBookingsByPassengerEmail(req.user.email);
+    const result = parsePagination(req.query, {
+      allowedSortFields: [
+        "createdAt",
+        "ticketClass",
+        "selectedDay",
+        "id",
+      ],
+      defaultSort: "createdAt",
+      defaultOrder: "desc",
+      defaultLimit: 10,
+      maxLimit: 50,
+    });
 
-    return res.status(200).json(bookings);
+    if (!result.ok) {
+      return res.status(400).json(result.body);
+    }
+
+    const { page, limit, skip, sort, order } = result.value;
+
+    const filter =
+      req.user.role === "admin"
+        ? {}
+        : { "passengers.email": req.user.email.toLowerCase() };
+
+    const sortOptions = buildSort(sort, order, "id");
+
+    const { data, totalItems } = await getBookingsPage(filter, {
+      skip,
+      limit,
+      sort: sortOptions,
+    });
+
+    return res.status(200).json({
+      data,
+      pagination: buildPagination({
+        page,
+        limit,
+        totalItems,
+      }),
+      query: {
+        sort,
+        order,
+      },
+    });
   } catch (error) {
     console.error("Error fetching bookings:", error);
 
