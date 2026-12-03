@@ -3,6 +3,10 @@
 import { Router } from 'express';
 
 import {
+  requirePageLogin,
+  requirePageRole,
+} from '../middleware/auth.js';
+import {
   bookingConfirmationPage,
   bookingPage,
   bookingsAdminPage,
@@ -22,9 +26,12 @@ import {
   registerUser,
 } from '../controllers/auth.js';
 
-import { dashboardPage } from '../controllers/dashboard.js';
+import {
+  dashboardPage,
+  adminDashboardPage,
+} from '../controllers/dashboard.js';
 
-import { requirePageLogin } from '../middleware/auth.js';
+import { usersAdminPage } from '../controllers/users.js';
 
 const router = Router();
 
@@ -48,6 +55,7 @@ router.get('/trips/confirmation/:confirmationId', bookingConfirmationPage);
 router.get('/500', testErrorPage);
 
 router.get('/bookings-admin', requirePageLogin('admin'), bookingsAdminPage);
+router.get('/users-admin', requirePageRole('admin'), usersAdminPage);
 router.get('/logout', logoutUser);
 
 // Temporary authentication guard for local integration testing.
@@ -58,5 +66,11 @@ router.get('/dashboard', (req, res, next) => {
 
   return next();
 }, dashboardPage);
+
+router.get(
+  '/admin-dashboard',
+  requirePageRole('admin'),
+  adminDashboardPage
+);
 
 export default router;
