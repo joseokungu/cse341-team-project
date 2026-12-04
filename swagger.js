@@ -6,6 +6,7 @@
 // Foundation change: this is a new file.
 // Week 5 change: added shared Page, Limit, Order parameters and Pagination,
 // QueryError schemas for the paginated list routes.
+// Week 6 change: added the ValidationError schema for the trip write routes.
 import { writeFileSync } from 'node:fs';
 import swaggerJsdoc from 'swagger-jsdoc';
 
@@ -70,6 +71,15 @@ const options = {
           properties: {
             error: { type: 'string', example: 'limit must be at most 50' },
             field: { type: 'string', example: 'limit' }
+          }
+        },
+        // Error for an invalid or conflicting request body (status 400 or 409). It
+        // names the field that caused the problem.
+        ValidationError: {
+          type: 'object',
+          properties: {
+            error: { type: 'string', example: 'region must be one of: central, hokkaido, kansai, northern' },
+            field: { type: 'string', example: 'region' }
           }
         },
         // The pagination block returned by every paginated list route.

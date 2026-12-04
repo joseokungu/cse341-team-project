@@ -1,6 +1,10 @@
 import {
+  countTripReferences,
+  deleteTrip,
   getTripById as findTripById,
   getTripsPage as findTripsPage,
+  insertTrip,
+  updateTrip,
 } from "../models/trips.js";
 import {
   buildPagination,
@@ -10,14 +14,18 @@ import {
   parsePagination,
   parseSearchText,
 } from "../includes/query-params.js";
+import {
+  TRIP_REGIONS,
+  TRIP_SEASONS,
+  validateTripInput,
+} from "../includes/trip-validation.js";
 
 // Fields a client may sort the trip list by. Anything else is a 400.
 const TRIP_SORT_FIELDS = ["name", "region", "distance", "bestSeason"];
 
-// Values the region and season filters accept. These match the trips data and are
-// also used to build the dropdowns on the trip list page, so both always agree.
-export const TRIP_REGIONS = ["central", "hokkaido", "kansai", "northern"];
-export const TRIP_SEASONS = ["spring", "summer", "autumn", "winter"];
+// Values the region and season filters accept. They now live in trip-validation.js,
+// next to the write-route rules, and are re-exported here so imports keep working.
+export { TRIP_REGIONS, TRIP_SEASONS };
 
 
 export async function getTripById(req, res) {
@@ -107,6 +115,104 @@ export async function getAllTrips(req, res) {
   } catch (error) {
     console.error("Error fetching trips:", error);
     return res.status(500).json({ error: "Failed to fetch trips" });
+  }
+}
+
+// Create a trip (admin only). Responds 201 with the saved trip.
+export async function createTrip(req, res) {
+  const parsed = validateTripInput(req.body);
+
+  if (!parsed.ok) {
+    return res.status(400).json(parsed.body);
+  }
+
+  try {
+    if (await findTripById(parsed.value.id)) {
+      return res
+        .status(409)
+        .json({ error: "A trip with this id already exists", field: "id" });
+    }
+
+    const trip = await insertTrip(parsed.value);
+
+    return res.status(201).location(`/api/trips/${trip.id}`).json(trip);
+  } catch (error) {
+    // Two requests with the same id can pass the check above together. If the database
+    // has a unique index on id, the second one fails here.
+    if (error.code === 11000) {
+      return res
+        .status(409)
+        .json({ error: "A trip with this id already exists", field: "id" });
+    }
+
+    if (error.name === "ValidationError") {
+      return res.status(400).json({ error: "Invalid trip information" });
+    }
+
+    console.error("Error creating trip:", error);
+    return res.status(500).json({ error: "Failed to create trip" });
+  }
+}
+
+// Change fields of a trip (admin only). Send only the fields to change. The id cannot
+// be changed. Responds 200 with the updated trip.
+export async function updateTripById(req, res) {
+  try {
+    const { id } = req.params;
+
+    if (!(await findTripById(id))) {
+      return res.status(404).json({ error: "Trip not found" });
+    }
+
+    const parsed = validateTripInput(req.body, { partial: true, currentId: id });
+
+    if (!parsed.ok) {
+      return res.status(400).json(parsed.body);
+    }
+
+    const updated = await updateTrip(id, parsed.value);
+
+    // The trip could have been deleted between the check above and the update.
+    if (!updated) {
+      return res.status(404).json({ error: "Trip not found" });
+    }
+
+    return res.status(200).json(updated);
+  } catch (error) {
+    if (error.name === "ValidationError" || error.name === "CastError") {
+      return res.status(400).json({ error: "Invalid trip information" });
+    }
+
+    console.error("Error updating trip:", error);
+    return res.status(500).json({ error: "Failed to update trip" });
+  }
+}
+
+// Delete a trip (admin only). A trip that still has schedules or bookings is not
+// deleted (409), so those records never point at a missing trip. Responds 204 on success.
+export async function deleteTripById(req, res) {
+  try {
+    const { id } = req.params;
+
+    if (!(await findTripById(id))) {
+      return res.status(404).json({ error: "Trip not found" });
+    }
+
+    const references = await countTripReferences(id);
+
+    if (references.schedules > 0 || references.bookings > 0) {
+      return res.status(409).json({
+        error: "Trip cannot be deleted while schedules or bookings use it",
+        ...references,
+      });
+    }
+
+    await deleteTrip(id);
+
+    return res.status(204).send();
+  } catch (error) {
+    console.error("Error deleting trip:", error);
+    return res.status(500).json({ error: "Failed to delete trip" });
   }
 }
 
