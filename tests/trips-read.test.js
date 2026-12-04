@@ -9,6 +9,14 @@ import { createTestUser, signIn } from './helpers/auth.js';
 // pages. This file adds the cases it does not cover: every key field on every trip,
 // exact seeded values, id matching rules, and public access.
 
+// The starter data is imported by the database seeding code too, and the MongoDB driver
+// adds an `_id` to the objects it inserts. Compare against a copy without that `_id`,
+// because the API returns it as a string and tests must not depend on generated ids.
+const withoutId = (trip) => {
+  const { _id, ...fields } = trip;
+  return fields;
+};
+
 const keyFields = {
   id: 'string',
   name: 'string',
@@ -45,7 +53,7 @@ describe('GET /api/trips read behavior', () => {
       const returned = response.body.data.find((trip) => trip.id === seeded.id);
 
       expect(returned, `${seeded.id} is in the list`).toBeDefined();
-      expect(returned).toMatchObject(seeded);
+      expect(returned).toMatchObject(withoutId(seeded));
     }
   });
 
@@ -107,7 +115,7 @@ describe('GET /api/trips/:id read behavior', () => {
   test.each(seededTrips.map((trip) => [trip.id]))(
     'returns the full seeded record for %s',
     async (id) => {
-      const seeded = seededTrips.find((trip) => trip.id === id);
+      const seeded = withoutId(seededTrips.find((trip) => trip.id === id));
 
       const response = await request(app).get(`/api/trips/${id}`);
 
