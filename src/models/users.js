@@ -57,3 +57,79 @@ export async function findExistingUser(email, username) {
 export async function verifyPassword(password, passwordHash) {
   return bcrypt.compare(password, passwordHash ?? DUMMY_HASH);
 }
+
+const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
+
+export function isValidUserId(id) {
+  return typeof id === "string" && OBJECT_ID_PATTERN.test(id);
+}
+
+function toPublicUser(document) {
+  return {
+    id: String(document._id),
+    displayName: document.displayName,
+    username: document.username,
+    email: document.email,
+    role: document.role?.name ?? "customer",
+    createdAt: document.createdAt,
+    updatedAt: document.updatedAt,
+  };
+}
+
+export async function findUserById(id) {
+  if (!isValidUserId(id)) {
+    return null;
+  }
+
+  const found = await user.findById(id).populate("role").lean();
+
+  return found ? toPublicUser(found) : null;
+}
+
+export async function getAllUsers() {
+  const users = await user.find({}).populate("role").sort({ createdAt: 1, _id: 1 }).lean();
+
+  return users.map(toPublicUser);
+}
+
+export async function findOtherUser({ email, username }, excludedId) {
+  const matches = [];
+
+  if (email !== undefined) {
+    matches.push({ email });
+  }
+  if (username !== undefined) {
+    matches.push({ username });
+  }
+
+  if (matches.length === 0) {
+    return null;
+  }
+
+  return user.findOne({ $or: matches, _id: { $ne: excludedId } }).lean();
+}
+
+export async function updateUserById(id, changes) {
+  const updated = await user
+    .findByIdAndUpdate(
+      id,
+      { $set: changes },
+      { returnDocument: "after", runValidators: true }
+    )
+    .populate("role")
+    .lean();
+
+  return updated ? toPublicUser(updated) : null;
+}
+
+export async function deleteUserById(id) {
+  const deleted = await user.findByIdAndDelete(id).populate("role").lean();
+
+  return deleted ? toPublicUser(deleted) : null;
+}
+
+export async function countAdmins() {
+  const adminRole = await getRoleByName("admin");
+
+  return adminRole ? user.countDocuments({ role: adminRole._id }) : 0;
+}

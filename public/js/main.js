@@ -175,6 +175,7 @@ document.addEventListener('DOMContentLoaded', () => {
     hookTrainsCatalog();
     hookBookingsCatalog();
     hookSchedulesCatalog();
+    hookUserAdmin();
 });
 
 
@@ -357,4 +358,203 @@ const hookSchedulesCatalog = () => {
 
     monthSelect.addEventListener('change', loadSchedules);
     loadSchedules();
+};
+
+const hookUserAdmin = () => {
+    const root = document.getElementById('user-admin');
+    if (!root) {
+        return;
+    }
+
+    const currentUserId = root.dataset.currentUserId;
+    const tableEl = document.getElementById('user-table');
+    const tableBody = document.getElementById('user-table-body');
+    const rowTemplate = document.getElementById('user-row-template');
+    const loadingEl = document.getElementById('user-admin-loading');
+    const statusEl = document.getElementById('user-admin-status');
+    const form = document.getElementById('user-edit-form');
+    const formError = document.getElementById('user-edit-error');
+    const cancelButton = document.getElementById('user-edit-cancel');
+
+    let users = [];
+    let editingId = null;
+
+    const showStatus = (message, isError = false) => {
+        statusEl.textContent = message;
+        statusEl.classList.toggle('user-admin-error', isError);
+        statusEl.hidden = message === '';
+    };
+
+    const closeForm = () => {
+        editingId = null;
+        formError.hidden = true;
+        form.hidden = true;
+    };
+
+    const callApi = async (url, options = {}) => {
+        const response = await fetch(url, {
+            ...options,
+            headers: { 'Content-Type': 'application/json' }
+        });
+
+        if (response.status === 401) {
+            window.location.href = '/login';
+            return { ok: false, status: 401, data: null };
+        }
+
+        const data = response.status === 204 ? null : await response.json();
+
+        return { ok: response.ok, status: response.status, data };
+    };
+
+    const renderUsers = () => {
+        const fragment = document.createDocumentFragment();
+
+        users.forEach((user) => {
+            const row = rowTemplate.content.cloneNode(true);
+            const field = (name) => row.querySelector(`[data-field="${name}"]`);
+
+            row.querySelector('tr').dataset.userId = user.id;
+            field('name').textContent = user.id === currentUserId
+                ? `${user.displayName} (you)`
+                : user.displayName;
+            field('username').textContent = user.username;
+            field('email').textContent = user.email;
+            field('role').textContent = user.role;
+            field('created').textContent = user.createdAt
+                ? new Date(user.createdAt).toLocaleDateString()
+                : '';
+
+            fragment.appendChild(row);
+        });
+
+        tableBody.replaceChildren(fragment);
+        tableEl.hidden = users.length === 0;
+    };
+
+    const loadUsers = async () => {
+        try {
+            const result = await callApi('/api/users');
+            if (result.status === 401) {
+                return;
+            }
+            if (!result.ok || !Array.isArray(result.data)) {
+                throw new Error(`Failed to load users (${result.status})`);
+            }
+
+            users = result.data;
+            renderUsers();
+            showStatus(users.length === 0 ? 'There are no users to show.' : '');
+        } catch (error) {
+            showStatus('Unable to load users right now. Please try again in a moment.', true);
+        } finally {
+            loadingEl.hidden = true;
+        }
+    };
+
+    const openForm = (user) => {
+        editingId = user.id;
+        form.elements.displayName.value = user.displayName;
+        form.elements.username.value = user.username;
+        form.elements.email.value = user.email;
+        formError.hidden = true;
+        form.hidden = false;
+        form.elements.displayName.focus();
+    };
+
+    const deleteUser = async (user) => {
+        const isSelf = user.id === currentUserId;
+        const question = isSelf
+            ? 'Delete your own account? You will be signed out. This cannot be undone.'
+            : `Delete ${user.displayName}? This cannot be undone.`;
+
+        if (!window.confirm(question)) {
+            return;
+        }
+
+        try {
+            const result = await callApi(`/api/users/${encodeURIComponent(user.id)}`, {
+                method: 'DELETE'
+            });
+            if (result.status === 401) {
+                return;
+            }
+            if (!result.ok) {
+                showStatus(result.data?.error || 'Unable to delete that user.', true);
+            } else if (isSelf) {
+                window.location.href = '/';
+                return;
+            } else {
+                if (editingId === user.id) {
+                    closeForm();
+                }
+                showStatus(`Deleted ${user.displayName}.`);
+            }
+        } catch (error) {
+            showStatus('Unable to delete that user right now.', true);
+        }
+
+        await loadUsers();
+    };
+
+    tableBody.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-action]');
+        const row = event.target.closest('tr');
+        if (!button || !row) {
+            return;
+        }
+
+        const selectedUser = users.find((candidate) => candidate.id === row.dataset.userId);
+        if (!selectedUser) {
+            return;
+        }
+
+        showStatus('');
+        if (button.dataset.action === 'edit') {
+            openForm(selectedUser);
+        } else if (button.dataset.action === 'delete') {
+            deleteUser(selectedUser);
+        }
+    });
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        formError.hidden = true;
+
+        const body = JSON.stringify({
+            displayName: form.elements.displayName.value,
+            username: form.elements.username.value,
+            email: form.elements.email.value
+        });
+
+        try {
+            const result = await callApi(`/api/users/${encodeURIComponent(editingId)}`, {
+                method: 'PUT',
+                body
+            });
+            if (result.status === 401) {
+                return;
+            }
+            if (result.ok) {
+                closeForm();
+                showStatus(`Updated ${result.data.displayName}.`);
+                await loadUsers();
+                return;
+            }
+
+            formError.textContent = result.data?.error || 'Unable to save those changes.';
+            formError.hidden = false;
+            if (result.status === 404) {
+                closeForm();
+                showStatus('That user no longer exists.', true);
+                await loadUsers();
+            }
+        } catch (error) {
+            formError.textContent = 'Unable to save those changes right now.';
+            formError.hidden = false;
+        }
+    });
+
+    cancelButton.addEventListener('click', closeForm);
+    loadUsers();
 };

@@ -10,6 +10,8 @@ import { trainsPage } from '../controllers/trains.js';
 import { tripDetailsPage, tripListPage } from '../controllers/trips.js';
 import { aboutPage, homePage, testErrorPage } from './index.js';
 import { loginPage, loginUser, logoutUser, registerPage, registerUser } from '../controllers/auth.js';
+import { adminDashboardPage, userAdminPage } from '../controllers/users.js';
+import { requireAdmin, requireLogin } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -28,5 +30,7 @@ router.post('/register', registerUser);
 router.get('/login', loginPage);
 router.post('/login', loginUser);
 router.get('/logout', logoutUser);
+router.get('/user-admin', requireLogin, userAdminPage);
+router.get('/admin-dashboard', requireLogin, requireAdmin, adminDashboardPage);
 
 export default router;

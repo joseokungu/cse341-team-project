@@ -1,0 +1,70 @@
+<%- include('./partials/header') %>
+
+<%# The user list is not rendered here. public/js/main.js loads it from /api/users. %>
+<section class="user-admin" id="user-admin"
+    data-current-user-id="<%= user.id %>"
+    data-current-role="<%= user.role %>">
+    <h1><%= title %></h1>
+
+    <% if (user.role === 'admin') { %>
+        <p>View, edit, and delete any user. <a href="/admin-dashboard">Back to the admin dashboard</a></p>
+    <% } else { %>
+        <p>View, edit, or delete your own account.</p>
+    <% } %>
+
+    <div class="user-admin-status" id="user-admin-status" role="status" aria-live="polite" hidden></div>
+    <p class="user-admin-loading" id="user-admin-loading">Loading users...</p>
+
+    <div class="user-table-wrap">
+        <table class="user-table" id="user-table" hidden>
+            <thead>
+                <tr>
+                    <th scope="col">Display name</th>
+                    <th scope="col">Username</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Created</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="user-table-body"></tbody>
+        </table>
+    </div>
+
+    <form class="user-edit-form" id="user-edit-form" hidden>
+        <h2>Edit user</h2>
+
+        <div class="user-admin-error" id="user-edit-error" role="alert" hidden></div>
+
+        <label for="edit-display-name">Display name</label>
+        <input id="edit-display-name" name="displayName" type="text" maxlength="100" required>
+
+        <label for="edit-username">Username</label>
+        <input id="edit-username" name="username" type="text" minlength="3" maxlength="30"
+            pattern="[a-z0-9_]+" title="Lowercase letters, digits, and underscores" required>
+
+        <label for="edit-email">Email</label>
+        <input id="edit-email" name="email" type="email" maxlength="254" required>
+
+        <div class="user-edit-actions">
+            <button type="submit">Save changes</button>
+            <button type="button" id="user-edit-cancel">Cancel</button>
+        </div>
+    </form>
+
+    <template id="user-row-template">
+        <tr>
+            <td data-field="name"></td>
+            <td data-field="username"></td>
+            <td data-field="email"></td>
+            <td data-field="role"></td>
+            <td data-field="created"></td>
+            <td class="user-actions">
+                <button type="button" data-action="edit">Edit</button>
+                <button type="button" data-action="delete" class="user-delete">Delete</button>
+            </td>
+        </tr>
+    </template>
+</section>
+
+<%- include('./partials/footer') %>

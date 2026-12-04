@@ -67,3 +67,44 @@ export function validateLogin(body) {
 
   return { errors, values: { email, password } };
 }
+
+export function validateUserUpdate(body) {
+  const errors = [];
+  const changes = {};
+
+  if (body.displayName !== undefined) {
+    const displayName = asText(body.displayName).trim();
+
+    if (displayName.length < 1 || displayName.length > 100) {
+      errors.push("Display name must be 1 to 100 characters.");
+    } else {
+      changes.displayName = displayName;
+    }
+  }
+
+  if (body.username !== undefined) {
+    const username = asText(body.username).trim().toLowerCase();
+
+    if (!USERNAME_PATTERN.test(username)) {
+      errors.push("Username must be 3 to 30 characters: lowercase letters, digits, and underscores.");
+    } else {
+      changes.username = username;
+    }
+  }
+
+  if (body.email !== undefined) {
+    const email = asText(body.email).trim().toLowerCase();
+
+    if (!EMAIL_PATTERN.test(email) || email.length > 254) {
+      errors.push("Enter a valid email address.");
+    } else {
+      changes.email = email;
+    }
+  }
+
+  if (errors.length === 0 && Object.keys(changes).length === 0) {
+    errors.push("Send at least one of displayName, username, or email.");
+  }
+
+  return { errors, changes };
+}

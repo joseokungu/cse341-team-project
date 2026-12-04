@@ -1,0 +1,19 @@
+<%- include('./partials/header') %>
+
+<section class="admin-dashboard">
+    <h1>Admin Dashboard</h1>
+    <p>Signed in as <%= user.name %>.</p>
+
+    <ul class="admin-links">
+        <li>
+            <a href="/user-admin">User Admin</a>
+            <p>View, edit, and delete users.</p>
+        </li>
+        <li>
+            <a href="/bookings-admin">Bookings Admin</a>
+            <p>View all bookings.</p>
+        </li>
+    </ul>
+</section>
+
+<%- include('./partials/footer') %>
