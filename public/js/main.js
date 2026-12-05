@@ -1,120 +1,219 @@
+// Trip list page: loads one page of trips at a time from /api/trips, with an optional
+// region, season, and keyword filter. The filters, page number, and an optional limit
+// all live in the URL, so a filtered page can be bookmarked and the browser's Back
+// button steps through earlier pages and searches.
 const hookTripsCatalog = async () => {
+    const formEl = document.getElementById('trips-filters');
     const regionSelect = document.getElementById('region-filter');
     const seasonSelect = document.getElementById('season-filter');
+    const searchInput = document.getElementById('trip-search');
+    const clearButton = document.getElementById('trips-clear');
     const listEl = document.getElementById('trips-list');
     const templateEl = document.getElementById('trip-card-template');
     const loadingEl = document.getElementById('trips-loading');
     const emptyEl = document.getElementById('trips-empty');
     const errorEl = document.getElementById('trips-error');
+    const navEl = document.getElementById('trips-pagination');
+    const prevButton = document.getElementById('trips-prev');
+    const nextButton = document.getElementById('trips-next');
+    const pageLabelEl = document.getElementById('trips-page-label');
+    const summaryEl = document.getElementById('trips-summary');
 
-    if (!regionSelect || !seasonSelect || !listEl || !templateEl) {
+    if (!formEl || !regionSelect || !seasonSelect || !searchInput || !clearButton ||
+        !listEl || !templateEl || !navEl || !prevButton || !nextButton) {
         return;
     }
 
-    try {
-        const response = await fetch('/api/trips');
-        if (!response.ok) {
-            throw new Error(`Failed to load trips (${response.status})`);
-        }
+    // Only values the page itself offers are sent to the API, so a hand-edited URL such
+    // as ?region=mars or ?page=abc falls back to the default instead of showing an error.
+    const readWholeNumber = (value) => (/^\d+$/.test(value ?? '') ? value : null);
+    const readChoice = (select, value) =>
+        ([...select.options].some((option) => option.value === value) ? value : 'all');
 
-        const trips = await response.json();
-        if (!Array.isArray(trips)) {
-            throw new Error('Trip response did not contain a trips list');
+    const readUrlState = () => {
+        const params = new URL(window.location.href).searchParams;
+        return {
+            page: Number(readWholeNumber(params.get('page')) ?? 1) || 1,
+            limit: readWholeNumber(params.get('limit')),
+            region: readChoice(regionSelect, params.get('region')),
+            season: readChoice(seasonSelect, params.get('season')),
+            q: (params.get('q') ?? '').trim().slice(0, 100),
+        };
+    };
+
+    const state = readUrlState();
+
+    // Builds the query string. Filters left at their default are left out entirely.
+    const buildParams = (page) => {
+        const params = new URLSearchParams({ page: String(page) });
+        if (state.limit) {
+            params.set('limit', state.limit);
         }
-        const populateFilter = (select, values, queryParam) => {
-            values.forEach((value) => {
-                const option = document.createElement('option');
-                option.value = value;
-                option.textContent = value.charAt(0).toUpperCase() + value.slice(1);
-                select.appendChild(option);
+        if (state.region !== 'all') {
+            params.set('region', state.region);
+        }
+        if (state.season !== 'all') {
+            params.set('season', state.season);
+        }
+        if (state.q) {
+            params.set('q', state.q);
+        }
+        return params;
+    };
+
+    const showStateInControls = () => {
+        regionSelect.value = state.region;
+        seasonSelect.value = state.season;
+        searchInput.value = state.q;
+    };
+
+    const renderTrips = (trips) => {
+        const fragment = document.createDocumentFragment();
+
+        trips.forEach((trip) => {
+            const card = templateEl.content.cloneNode(true);
+            const cardEl = card.querySelector('.route-card');
+            cardEl.classList.add(trip.region);
+
+            card.querySelector('[data-field="name"]').textContent = trip.name;
+            card.querySelector('[data-field="region"]').textContent = trip.region;
+            card.querySelector('[data-field="start-station"]').textContent = trip.startStation;
+            card.querySelector('[data-field="end-station"]').textContent = trip.endStation;
+            card.querySelector('[data-field="duration"]').textContent = trip.duration;
+            card.querySelector('[data-field="distance"]').textContent = `${trip.distance}km`;
+            card.querySelector('[data-field="description"]').textContent = trip.description;
+
+            const seasonBadge = card.querySelector('[data-field="season"]');
+            seasonBadge.classList.add(`season-${trip.bestSeason}`);
+            seasonBadge.textContent = `Best in ${trip.bestSeason}`;
+
+            const highlightsList = card.querySelector('[data-field="highlights"]');
+            (trip.highlights || []).forEach((highlight) => {
+                const tag = document.createElement('span');
+                tag.className = 'highlight-tag';
+                tag.textContent = highlight;
+                highlightsList.appendChild(tag);
             });
 
-            const requestedValue = new URL(window.location.href).searchParams.get(queryParam);
-            if (values.includes(requestedValue)) {
-                select.value = requestedValue;
+            card.querySelector('[data-field="details-link"]').href =
+                `/trips/${encodeURIComponent(trip.id)}`;
+            fragment.appendChild(card);
+        });
+
+        listEl.replaceChildren(fragment);
+    };
+
+    const renderControls = (pagination, shownCount) => {
+        const { page, limit, totalItems, totalPages, hasNextPage, hasPreviousPage } = pagination;
+        const firstShown = (page - 1) * limit + 1;
+
+        pageLabelEl.textContent = `Page ${page} of ${totalPages}`;
+        summaryEl.textContent =
+            `Showing ${firstShown} to ${firstShown + shownCount - 1} of ${totalItems} trips`;
+        prevButton.disabled = !hasPreviousPage;
+        nextButton.disabled = !hasNextPage;
+        navEl.hidden = false;
+    };
+
+    const updateUrl = (page, mode) => {
+        if (mode === 'none') {
+            return;
+        }
+
+        const url = new URL(window.location.href);
+        url.search = buildParams(page).toString();
+        const method = mode === 'push' ? 'pushState' : 'replaceState';
+        window.history[method](null, '', url);
+    };
+
+    // mode: 'replace' (first load), 'push' (a click or search), or 'none' (Back/Forward).
+    const loadPage = async (page, mode) => {
+        loadingEl.hidden = false;
+        errorEl.hidden = true;
+        emptyEl.hidden = true;
+        prevButton.disabled = true;
+        nextButton.disabled = true;
+
+        try {
+            const response = await fetch(`/api/trips?${buildParams(page)}`);
+            if (!response.ok) {
+                throw new Error(`Failed to load trips (${response.status})`);
             }
-        };
 
-        populateFilter(
-            regionSelect,
-            [...new Set(trips.map((trip) => trip.region).filter((value) => typeof value === 'string'))].sort(),
-            'region'
-        );
-        populateFilter(
-            seasonSelect,
-            [...new Set(trips.map((trip) => trip.bestSeason).filter((value) => typeof value === 'string'))].sort(),
-            'season'
-        );
-
-        const renderTrips = () => {
-            const fragment = document.createDocumentFragment();
-            const filteredTrips = trips.filter((trip) =>
-                (regionSelect.value === 'all' || trip.region === regionSelect.value) &&
-                (seasonSelect.value === 'all' || trip.bestSeason === seasonSelect.value)
-            );
-
-            filteredTrips.forEach((trip) => {
-                const card = templateEl.content.cloneNode(true);
-                const cardEl = card.querySelector('.route-card');
-                cardEl.classList.add(trip.region);
-
-                card.querySelector('[data-field="name"]').textContent = trip.name;
-                card.querySelector('[data-field="region"]').textContent = trip.region;
-                card.querySelector('[data-field="start-station"]').textContent = trip.startStation;
-                card.querySelector('[data-field="end-station"]').textContent = trip.endStation;
-                card.querySelector('[data-field="duration"]').textContent = trip.duration;
-                card.querySelector('[data-field="distance"]').textContent = `${trip.distance}km`;
-                card.querySelector('[data-field="description"]').textContent = trip.description;
-
-                const seasonBadge = card.querySelector('[data-field="season"]');
-                seasonBadge.classList.add(`season-${trip.bestSeason}`);
-                seasonBadge.textContent = `Best in ${trip.bestSeason}`;
-
-                const highlightsList = card.querySelector('[data-field="highlights"]');
-                trip.highlights.forEach((highlight) => {
-                    const tag = document.createElement('span');
-                    tag.className = 'highlight-tag';
-                    tag.textContent = highlight;
-                    highlightsList.appendChild(tag);
-                });
-
-                card.querySelector('[data-field="details-link"]').href =
-                    `/trips/${encodeURIComponent(trip.id)}`;
-                fragment.appendChild(card);
-            });
-
-            listEl.replaceChildren(fragment);
-            if (emptyEl) {
-                emptyEl.hidden = filteredTrips.length > 0;
+            const body = await response.json();
+            if (!Array.isArray(body.data) || !body.pagination) {
+                throw new Error('Trip response did not contain a page of trips');
             }
-        };
 
-        const updateFilter = (select, queryParam) => {
-            const url = new URL(window.location.href);
-            if (select.value === 'all') {
-                url.searchParams.delete(queryParam);
+            const { pagination } = body;
+
+            // A page past the end (for example an old bookmark) goes to the last page.
+            if (body.data.length === 0 && pagination.totalItems > 0 && page > pagination.totalPages) {
+                return loadPage(pagination.totalPages, mode === 'push' ? 'push' : 'replace');
+            }
+
+            state.page = pagination.page;
+            updateUrl(pagination.page, mode);
+            renderTrips(body.data);
+            loadingEl.hidden = true;
+
+            if (body.data.length === 0) {
+                navEl.hidden = true;
+                emptyEl.hidden = false;
             } else {
-                url.searchParams.set(queryParam, select.value);
+                renderControls(pagination, body.data.length);
             }
-            window.history.replaceState(null, '', url);
-            renderTrips();
-        };
-
-        regionSelect.addEventListener('change', () => updateFilter(regionSelect, 'region'));
-        seasonSelect.addEventListener('change', () => updateFilter(seasonSelect, 'season'));
-        renderTrips();
-
-        if (loadingEl) {
+        } catch (error) {
+            listEl.replaceChildren();
+            navEl.hidden = true;
             loadingEl.hidden = true;
+            if (errorEl) {
+                errorEl.hidden = false;
+            }
         }
-    } catch (error) {
-        if (loadingEl) {
-            loadingEl.hidden = true;
-        }
-        if (errorEl) {
-            errorEl.hidden = false;
-        }
-    }
+
+        return undefined;
+    };
+
+    // Changing a filter or searching always starts again from page 1.
+    const applyFilters = async () => {
+        state.region = regionSelect.value;
+        state.season = seasonSelect.value;
+        state.q = searchInput.value.trim().slice(0, 100);
+        showStateInControls();
+        await loadPage(1, 'push');
+    };
+
+    regionSelect.addEventListener('change', applyFilters);
+    seasonSelect.addEventListener('change', applyFilters);
+    formEl.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        await applyFilters();
+    });
+    clearButton.addEventListener('click', async () => {
+        regionSelect.value = 'all';
+        seasonSelect.value = 'all';
+        searchInput.value = '';
+        await applyFilters();
+    });
+
+    // state.page is taken from the last response. The page buttons are disabled while a
+    // request is running, so a double click cannot skip a page.
+    prevButton.addEventListener('click', async () => {
+        await loadPage(state.page - 1, 'push');
+    });
+    nextButton.addEventListener('click', async () => {
+        await loadPage(state.page + 1, 'push');
+    });
+
+    window.addEventListener('popstate', async () => {
+        Object.assign(state, readUrlState());
+        showStateInControls();
+        await loadPage(state.page, 'none');
+    });
+
+    showStateInControls();
+    await loadPage(state.page, 'replace');
 };
 
 const hookTrainsCatalog = async () => {
@@ -175,6 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
     hookTrainsCatalog();
     hookBookingsCatalog();
     hookSchedulesCatalog();
+    hookUsersCatalog();
 });
 
 
@@ -651,4 +751,187 @@ const hookSchedulesCatalog = () => {
 
     monthSelect.addEventListener('change', loadSchedules);
     loadSchedules();
+};
+
+
+const hookUsersCatalog = async () => {
+    const listEl = document.getElementById('users-list');
+    const templateEl = document.getElementById('user-row-template');
+    const loadingEl = document.getElementById('users-loading');
+    const errorEl = document.getElementById('users-error');
+    const emptyEl = document.getElementById('users-empty');
+    const tableEl = document.getElementById('users-table');
+    const paginationEl = document.getElementById('users-pagination');
+    const pageInfoEl = document.getElementById('users-page-info');
+    const pageNumberEl = document.getElementById('users-page-number');
+    const previousButton = document.getElementById('users-prev');
+    const nextButton = document.getElementById('users-next');
+    const messageEl = document.getElementById('users-message');
+    const roleFilterEl = document.getElementById('users-role-filter');
+    const searchInputEl = document.getElementById('users-search');
+    const searchButton = document.getElementById('users-search-button');
+    const clearButton = document.getElementById('users-clear-button');
+
+    // Only run on the users administration page.
+    if (!listEl || !templateEl) {
+        return;
+    }
+    const limit = 10;
+    const urlParams = new URLSearchParams(window.location.search);
+    const requestedPage = Number(urlParams.get('page'));
+    const requestedRole = urlParams.get('role') || '';
+    const requestedSearch = urlParams.get('q') || '';
+
+    roleFilterEl.value = requestedRole;
+    searchInputEl.value = requestedSearch;
+
+    let currentPage =
+        Number.isInteger(requestedPage) && requestedPage > 0
+            ? requestedPage
+            : 1;
+
+    const loadUsers = async () => {
+        const params = new URLSearchParams({
+            page: currentPage,
+            limit,
+        });
+
+        if (roleFilterEl.value) {
+            params.set('role', roleFilterEl.value);
+        }
+
+        if (searchInputEl.value.trim()) {
+            params.set('q', searchInputEl.value.trim());
+        }
+
+        window.history.replaceState({}, '', `?${params.toString()}`);
+        loadingEl.hidden = false;
+        errorEl.hidden = true;
+        emptyEl.hidden = true;
+        tableEl.hidden = true;
+        paginationEl.hidden = true;
+
+        try {
+            const response = await fetch(
+                `/api/users?${params.toString()}`
+            );
+
+            if (!response.ok) {
+                throw new Error(`Failed to load users (${response.status})`);
+            }
+
+            const result = await response.json();
+
+            if (
+                !Array.isArray(result.data) ||
+                !result.pagination
+            ) {
+                throw new Error('Invalid users response');
+            }
+
+            const { data: users, pagination } = result;
+            messageEl.textContent = 'Users loaded successfully.';
+
+            loadingEl.hidden = true;
+            listEl.replaceChildren();
+
+            if (users.length === 0) {
+                emptyEl.hidden = false;
+            } else {
+                const fragment = document.createDocumentFragment();
+
+                users.forEach((user) => {
+                    const row = templateEl.content.cloneNode(true);
+
+                    row.querySelector('[data-field="display-name"]').textContent =
+                        user.displayName;
+
+                    row.querySelector('[data-field="username"]').textContent =
+                        user.username;
+
+                    row.querySelector('[data-field="email"]').textContent =
+                        user.email;
+
+                    row.querySelector('[data-field="role"]').textContent =
+                        user.role?.name ?? 'Unknown';
+
+                    row.querySelector('[data-field="created-at"]').textContent =
+                        user.createdAt
+                            ? new Date(user.createdAt).toLocaleDateString()
+                            : 'Unknown';
+
+                    fragment.appendChild(row);
+                });
+
+                listEl.replaceChildren(fragment);
+                tableEl.hidden = false;
+            }
+
+            const start =
+                pagination.totalItems === 0
+                    ? 0
+                    : (pagination.page - 1) * pagination.limit + 1;
+
+            const end = Math.min(
+                pagination.page * pagination.limit,
+                pagination.totalItems
+            );
+
+            pageInfoEl.textContent =
+                `Showing ${start} to ${end} of ${pagination.totalItems} users`;
+
+            pageNumberEl.textContent =
+                `Page ${pagination.page} of ${pagination.totalPages}`;
+
+            previousButton.disabled = !pagination.hasPreviousPage;
+            nextButton.disabled = !pagination.hasNextPage;
+
+            paginationEl.hidden = false;
+        } catch (error) {
+            console.error('Error loading users:', error);
+
+            loadingEl.hidden = true;
+            errorEl.hidden = false;
+            errorEl.textContent =
+                'Unable to load users right now. Please try again later.';
+
+            if (messageEl) {
+                messageEl.textContent = 'Users could not be loaded.';
+            }
+        }
+    };
+
+    previousButton.addEventListener('click', () => {
+        if (currentPage > 1) {
+            currentPage -= 1;
+            loadUsers();
+        }
+    });
+
+    nextButton.addEventListener('click', () => {
+        currentPage += 1;
+        loadUsers();
+    });
+    searchButton.addEventListener('click', () => {
+        currentPage = 1;
+        loadUsers();
+    });
+    clearButton.addEventListener('click', () => {
+        roleFilterEl.value = '';
+        searchInputEl.value = '';
+        currentPage = 1;
+        loadUsers();
+    });
+    roleFilterEl.addEventListener('change', () => {
+        currentPage = 1;
+        loadUsers();
+    });
+    searchInputEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            currentPage = 1;
+            loadUsers();
+        }
+    });
+
+    loadUsers();
 };

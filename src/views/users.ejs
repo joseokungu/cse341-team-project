@@ -1,0 +1,91 @@
+<%- include('./partials/header') %>
+
+<section class="users-hero">
+    <h1>Users Administration</h1>
+    <p>
+        View and manage user accounts for the Kizuna Rail network.
+    </p>
+</section>
+
+<section class="users-catalog">
+    <div id="users-loading" class="users-state">
+        Loading users...
+    </div>
+
+    <div id="users-error" class="users-state users-error" hidden></div>
+
+    <div id="users-empty" class="users-state" hidden>
+        No users match your search. Use the Clear button to reset filters.
+    </div>
+
+    <div
+        id="users-message"
+        class="users-state"
+        role="status"
+        aria-live="polite"
+    ></div>
+
+    <div id="users-filters" class="users-filters">
+        <label for="users-role-filter">Filter by role</label>
+        <select id="users-role-filter">
+            <option value="">All roles</option>
+            <option value="customer">Customer</option>
+            <option value="admin">Admin</option>
+        </select>
+
+        <label for="users-search">Search users</label>
+        <input
+            id="users-search"
+            type="search"
+            placeholder="Search by name, username, or email"
+            maxlength="100"
+        >
+
+        <button id="users-search-button" type="button">Search</button>
+        <button id="users-clear-button" type="button">Clear</button>
+    </div>
+
+    <div class="users-table-wrapper">
+        <table id="users-table" hidden>
+            <thead>
+                <tr>
+                    <th>Display Name</th>
+                    <th>Username</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Date Created</th>
+                </tr>
+            </thead>
+
+            <tbody id="users-list"></tbody>
+        </table>
+    </div>
+
+    <div id="users-pagination" class="users-pagination" hidden>
+        <p id="users-page-info"></p>
+
+        <nav aria-label="Users pagination">
+            <button id="users-prev" type="button" disabled>
+                Previous
+            </button>
+
+            <span id="users-page-number"></span>
+
+            <button id="users-next" type="button" disabled>
+                Next
+            </button>
+        </nav>
+    </div>
+
+    <template id="user-row-template">
+        <tr>
+            <td data-field="display-name"></td>
+            <td data-field="username"></td>
+            <td data-field="email"></td>
+            <td data-field="role"></td>
+            <td data-field="created-at"></td>
+        </tr>
+    </template>
+</section>
+
+<%- include('./partials/footer') %>

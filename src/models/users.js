@@ -65,3 +65,30 @@ export async function verifyPassword(password, passwordHash) {
   return bcrypt.compare(password, passwordHash ?? DUMMY_HASH);
 }
 
+// Retrieve users matching the supplied filter.
+// Password hashes are explicitly excluded from returned records.
+export async function getAllUsers(filter = {}) {
+  return user
+    .find(filter)
+    .select("-passwordHash")
+    .populate("role", "name description")
+    .sort({ username: 1, _id: 1 })
+    .lean();
+}
+
+// Retrieve one page of users and count all users matching the same filter.
+export async function getUsersPage({ filter = {}, sort, skip, limit }) {
+  const [items, totalItems] = await Promise.all([
+    user
+      .find(filter)
+      .select("-passwordHash")
+      .populate("role", "name description")
+      .sort(sort)
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    user.countDocuments(filter),
+  ]);
+
+  return { items, totalItems };
+}
