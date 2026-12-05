@@ -31,7 +31,10 @@ import {
   getSchedulesForTrip,
   getSchedulesForTripAndMonth,
 } from "../controllers/schedules.js";
-import { getAllUsers } from '../controllers/users.js';
+import {
+  getAllUsers,
+  getUserById,
+} from '../controllers/users.js';
 
 const router = Router()
 
@@ -149,6 +152,65 @@ const router = Router()
  *         description: Failed to fetch users
  */
 router.get('/api/users', requireApiLogin(), getAllUsers);
+
+/**
+ * @openapi
+ * /api/users/{id}:
+ *   get:
+ *     summary: Get one user by ID
+ *     description: Admins can retrieve any user. Customers can retrieve only their own account. Password data is never returned.
+ *     tags:
+ *       - Users
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: MongoDB ObjectId of the user
+ *         schema:
+ *           type: string
+ *           pattern: '^[a-fA-F0-9]{24}$'
+ *           example: 507f1f77bcf86cd799439011
+ *     responses:
+ *       200:
+ *         description: User successfully retrieved
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 _id:
+ *                   type: string
+ *                 displayName:
+ *                   type: string
+ *                 username:
+ *                   type: string
+ *                 email:
+ *                   type: string
+ *                   format: email
+ *                 role:
+ *                   type: object
+ *                   properties:
+ *                     name:
+ *                       type: string
+ *                     description:
+ *                       type: string
+ *                 createdAt:
+ *                   type: string
+ *                   format: date-time
+ *       400:
+ *         description: Invalid user ID
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: The authenticated customer cannot access this user
+ *       404:
+ *         description: User not found
+ *       500:
+ *         description: Failed to fetch user
+ */
+router.get('/api/users/:id', requireApiLogin(), getUserById);
 
 // The comment block below is YAML. Keep the indentation exactly as shown, because
 // a wrong indent can silently drop a route from the documentation.

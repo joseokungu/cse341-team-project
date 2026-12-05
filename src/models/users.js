@@ -92,3 +92,12 @@ export async function getUsersPage({ filter = {}, sort, skip, limit }) {
 
   return { items, totalItems };
 }
+
+// Retrieve one user by ID without exposing password data.
+export async function getUserById(id) {
+  return user
+    .findById(id)
+    .select("-passwordHash")
+    .populate("role", "name description")
+    .lean();
+}

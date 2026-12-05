@@ -1,4 +1,9 @@
-import { getUsersPage as findUsersPage } from "../models/users.js";
+import {
+  getUsersPage as findUsersPage,
+  getUserById as findUserById,
+} from "../models/users.js";
+
+import mongoose from "mongoose";
 import { getRoleByName } from "../models/roles.js";
 import {
   buildPagination,
@@ -112,4 +117,42 @@ export function usersAdminPage(req, res) {
   return res.render("users", {
     title: "Users Administration",
   });
+}
+
+// Retrieve one user by ID according to the authenticated user's permissions.
+export async function getUserById(req, res) {
+  const { id } = req.params;
+
+  // Reject malformed MongoDB ObjectIds before querying the database.
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return res.status(400).json({
+      error: "Invalid user ID",
+    });
+  }
+
+  // Customers can only retrieve their own account.
+  // Check this before querying to avoid revealing whether another ID exists.
+  if (req.user.role !== "admin" && req.user.id !== id) {
+    return res.status(403).json({
+      error: "Forbidden",
+    });
+  }
+
+  try {
+    const foundUser = await findUserById(id);
+
+    if (!foundUser) {
+      return res.status(404).json({
+        error: "User not found",
+      });
+    }
+
+    return res.status(200).json(foundUser);
+  } catch (error) {
+    console.error("Error fetching user:", error);
+
+    return res.status(500).json({
+      error: "Failed to fetch user",
+    });
+  }
 }
