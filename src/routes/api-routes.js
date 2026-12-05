@@ -190,75 +190,172 @@ router.get('/api/trips', getAllTrips);
  */
 router.get('/api/trips/:id', getTripById);
 
+
 /**
  * @openapi
  * /api/bookings:
  *   get:
- *     summary: Get all bookings
+ *     summary: Get paginated bookings
+ *     description: >
+ *       Administrators can access all bookings.
+ *       Customers can only access bookings containing their email.
+ *       Bookings are sorted newest first by default so recent
+ *       reservations appear first. Booking ID is used as a
+ *       stable sorting tiebreaker.
  *     tags:
  *       - Bookings
  *     security:
  *       - cookieAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         required: false
+ *         description: Page number, starting at 1
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         description: Number of bookings per page
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 50
+ *           default: 10
+ *       - in: query
+ *         name: sort
+ *         required: false
+ *         description: Field used to sort bookings
+ *         schema:
+ *           type: string
+ *           enum: [createdAt, ticketClass, selectedDay, id]
+ *           default: createdAt
+ *       - in: query
+ *         name: order
+ *         required: false
+ *         description: Sorting direction
+ *         schema:
+ *           type: string
+ *           enum: [asc, desc]
+ *           default: desc
  *     responses:
  *       200:
- *         description: A JSON array of bookings
+ *         description: >
+ *           Paginated bookings with metadata and applied query
+ *           options. Empty results and pages beyond the last
+ *           page return an empty data array.
  *         content:
  *           application/json:
  *             schema:
- *               type: array
- *               items:
- *                 type: object
- *                 properties:
- *                   id:
- *                     type: string
- *                     example: JRABC12345
- *                   scheduleId:
- *                     type: number
- *                   tripId:
- *                     type: string
- *                   ticketClass:
- *                     type: string
- *                   selectedDay:
- *                     type: string
- *                   passengers:
- *                     type: array
- *                     items:
- *                       type: object
- *                       properties:
- *                         firstName:
- *                           type: string
- *                         lastName:
- *                           type: string
- *                         email:
- *                           type: string
- *                         phone:
- *                           type: string
- *                   createdAt:
- *                     type: string
- *                     format: date-time
- *                   updatedAt:
- *                     type: string
- *                     format: date-time
- *       500:
- *         description: Unexpected server error
+ *               type: object
+ *               required: [data, pagination, query]
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: string
+ *                         example: JRABC12345
+ *                       scheduleId:
+ *                         type: number
+ *                         example: 1
+ *                       tripId:
+ *                         type: string
+ *                         example: alpine-panorama
+ *                       ticketClass:
+ *                         type: string
+ *                         enum: [standard, premium, first]
+ *                       selectedDay:
+ *                         type: string
+ *                         example: monday
+ *                       passengers:
+ *                         type: array
+ *                         items:
+ *                           type: object
+ *                           properties:
+ *                             firstName:
+ *                               type: string
+ *                             lastName:
+ *                               type: string
+ *                             email:
+ *                               type: string
+ *                               format: email
+ *                             phone:
+ *                               type: string
+ *                       createdAt:
+ *                         type: string
+ *                         format: date-time
+ *                       updatedAt:
+ *                         type: string
+ *                         format: date-time
+ *                 pagination:
+ *                   type: object
+ *                   properties:
+ *                     page:
+ *                       type: integer
+ *                       example: 1
+ *                     limit:
+ *                       type: integer
+ *                       example: 10
+ *                     totalItems:
+ *                       type: integer
+ *                       description: Total bookings accessible to the signed-in user
+ *                       example: 12
+ *                     totalPages:
+ *                       type: integer
+ *                       example: 2
+ *                     hasNextPage:
+ *                       type: boolean
+ *                       example: true
+ *                     hasPreviousPage:
+ *                       type: boolean
+ *                       example: false
+ *                 query:
+ *                   type: object
+ *                   properties:
+ *                     sort:
+ *                       type: string
+ *                       example: createdAt
+ *                     order:
+ *                       type: string
+ *                       example: desc
+ *       400:
+ *         description: Invalid or repeated query parameter
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Error'
+ *               type: object
+ *               required: [error, field]
+ *               properties:
+ *                 error:
+ *                   type: string
+ *                   example: Invalid page value
+ *                 field:
+ *                   type: string
+ *                   example: page
  *       401:
  *         description: Authentication required
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
- *       403:
- *         description: Access to the requested bookings is forbidden
+ *             example:
+ *               error: Authentication required
+ *       500:
+ *         description: Unexpected server error
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
+ *             example:
+ *               error: Failed to fetch bookings
  */
 router.get('/api/bookings', requireApiLogin(), getAllBookings);
+
 
 /**
  * @openapi
