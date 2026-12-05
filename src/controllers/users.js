@@ -216,7 +216,10 @@ export async function updateUser(req, res) {
     }
 
     // Keep the current session synchronized after updating its own account.
-    if (req.user.id === id && req.session?.user) {
+    if (
+      new mongoose.Types.ObjectId(req.user.id).equals(id) &&
+      req.session?.user
+    ) {
       req.session.user.name = updatedUser.displayName;
       req.session.user.username = updatedUser.username;
       req.session.user.email = updatedUser.email;
