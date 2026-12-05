@@ -296,6 +296,30 @@ const hookBookingsCatalog = async () => {
     const emptyEl = document.getElementById('bookings-empty');
     const tableEl = document.getElementById('bookings-table');
     const messageEl = document.getElementById('bookings-message');
+    
+    // New pagination variables and URL validation go here.
+    
+    const paginationEl = document.getElementById('bookings-pagination');
+    const prevButton = document.getElementById('bookings-prev');
+    const nextButton = document.getElementById('bookings-next');
+    const pageInfoEl = document.getElementById('bookings-page-info');
+    const summaryEl = document.getElementById('bookings-pagination-summary');
+
+    const params = new URLSearchParams(window.location.search);
+
+    const readPositiveInteger = (name, fallback, max) => {
+        const raw = params.get(name);
+        const value = Number(raw);
+
+        return raw && /^\d+$/.test(raw) &&
+            Number.isSafeInteger(value) &&
+            value >= 1 && value <= max
+            ? value
+            : fallback;
+    };
+
+    let currentPage = readPositiveInteger('page', 1, Number.MAX_SAFE_INTEGER);
+    const limit = readPositiveInteger('limit', 10, 50);
 
     const showMessage = (message, isError = false) => {
         if (!messageEl) {
@@ -311,29 +335,70 @@ const hookBookingsCatalog = async () => {
         return;
     }
 
-    try {
-        const response = await fetch('/api/bookings');
+        const loadBookings = async (page = currentPage) => {
+        loadingEl.hidden = false;
+        errorEl.hidden = true;
+        emptyEl.hidden = true;
+        tableEl.hidden = true;
+        prevButton.disabled = true;
+        nextButton.disabled = true;
+        listEl.replaceChildren();
 
-        if (!response.ok) {
-            throw new Error(`Failed to load bookings (${response.status})`);
-        }
+        try {
+            const query = new URLSearchParams({
+                page: String(page),
+                limit: String(limit),
+            });
 
-        const bookings = await response.json();
+            const response = await fetch(`/api/bookings?${query}`);
 
-        if (!Array.isArray(bookings)) {
-            throw new Error('Invalid bookings response');
-        }
-
-        if (loadingEl) {
-            loadingEl.hidden = true;
-        }
-
-        if (bookings.length === 0) {
-            if (emptyEl) {
-                emptyEl.hidden = false;
+            if (!response.ok) {
+                throw new Error(`Failed to load bookings (${response.status})`);
             }
-            return;
-        }
+
+            const { data: bookings, pagination } = await response.json();
+
+            if (!Array.isArray(bookings) || !pagination) {
+                throw new Error('Invalid bookings response');
+            }
+
+            if (page > Math.max(1, pagination.totalPages)) {
+                await loadBookings(Math.max(1, pagination.totalPages));
+                return;
+            }
+
+            currentPage = pagination.page;
+
+            const url = new URL(window.location.href);
+            url.searchParams.set('page', String(currentPage));
+            url.searchParams.set('limit', String(limit));
+            window.history.replaceState(null, '', url);
+
+            paginationEl.hidden = false;
+
+            pageInfoEl.textContent =
+                `Page ${pagination.totalPages === 0 ? 0 : currentPage} of ${pagination.totalPages}`;
+
+            const first = bookings.length === 0
+                ? 0
+                : (currentPage - 1) * limit + 1;
+
+            const last = bookings.length === 0
+                ? 0
+                : first + bookings.length - 1;
+
+            summaryEl.textContent =
+                `Showing ${first} to ${last} of ${pagination.totalItems} bookings`;
+
+            prevButton.disabled = !pagination.hasPreviousPage;
+            nextButton.disabled = !pagination.hasNextPage;
+
+            loadingEl.hidden = true;
+
+            if (bookings.length === 0) {
+                emptyEl.hidden = false;
+                return;
+            }
 
         const fragment = document.createDocumentFragment();
 
@@ -401,15 +466,9 @@ const hookBookingsCatalog = async () => {
                         throw new Error(`Failed to delete booking (${response.status})`);
                     }
 
-                    const currentRow = actionsEl.closest('tr');
-                    currentRow.remove();
-
                     showMessage(`Booking ${booking.id} deleted successfully.`);
 
-                    if (listEl.children.length === 0) {
-                        tableEl.hidden = true;
-                        emptyEl.hidden = false;
-                    }
+                    await loadBookings(currentPage);
                 } catch (error) {
                     console.error('Error deleting booking:', error);
                     showMessage(
@@ -544,27 +603,9 @@ const hookBookingsCatalog = async () => {
                             throw new Error(`Failed to update booking (${response.status})`);
                         }
 
-                        const savedBooking = await response.json();
-
-                        booking.ticketClass = savedBooking.ticketClass;
-                        booking.selectedDay = savedBooking.selectedDay;
-                        booking.passengers = savedBooking.passengers;
-
-                        currentRow.querySelector('[data-field="day"]').textContent =
-                            savedBooking.selectedDay.charAt(0).toUpperCase() +
-                            savedBooking.selectedDay.slice(1);
-
-                        currentRow.querySelector('[data-field="ticket-class"]').textContent =
-                            savedBooking.ticketClass.charAt(0).toUpperCase() +
-                            savedBooking.ticketClass.slice(1);
-
-                        currentRow.querySelector('[data-field="passengers"]').textContent =
-                            savedBooking.passengers.length;
-
-                        editRow.remove();
-                        currentRow.hidden = false;
-
                         showMessage(`Booking ${booking.id} updated successfully.`);
+
+                        await loadBookings(currentPage);
                     } catch (error) {
                         console.error('Error updating booking:', error);
 
@@ -594,19 +635,29 @@ const hookBookingsCatalog = async () => {
         if (tableEl) {
             tableEl.hidden = false;
         }
-    } catch (error) {
-        console.error('Error loading bookings:', error);
+            } catch (error) {
+            console.error('Error loading bookings:', error);
 
-        if (loadingEl) {
             loadingEl.hidden = true;
-        }
-
-        if (errorEl) {
+            paginationEl.hidden = true;
             errorEl.hidden = false;
+
             errorEl.textContent =
                 'Unable to load bookings right now. Please try again later.';
         }
-    }
+    };
+
+    prevButton.addEventListener('click', () => {
+        if (currentPage > 1) {
+            loadBookings(currentPage - 1);
+        }
+    });
+
+    nextButton.addEventListener('click', () => {
+        loadBookings(currentPage + 1);
+    });
+
+    await loadBookings(currentPage);
 };
 
 

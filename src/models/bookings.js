@@ -39,3 +39,17 @@ export async function deleteBooking(id) {
 export async function getBookingById(id) {
   return booking.findOne({ id }).lean();
 }
+
+// Retrieve a page of bookings and count matching records.
+export async function getBookingsPage(filter, { skip, limit, sort }) {
+  const [data, totalItems] = await Promise.all([
+    booking.find(filter)
+      .sort(sort)
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    booking.countDocuments(filter),
+  ]);
+
+  return { data, totalItems };
+}

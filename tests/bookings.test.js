@@ -1,3 +1,4 @@
+
 import { describe, expect, test } from "vitest";
 import request from "supertest";
 import app from "../app.js";
@@ -61,8 +62,9 @@ describe("GET /api/bookings", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers["content-type"]).toContain("application/json");
-    expect(response.body).toBeInstanceOf(Array);
-    expect(response.body).toHaveLength(0);
+    expect(response.body.data).toBeInstanceOf(Array);
+    expect(response.body.data).toHaveLength(0);
+    expect(response.body.pagination.totalItems).toBe(0);
   });
 
   test("returns a successful JSON response for an admin", async () => {
@@ -71,39 +73,24 @@ describe("GET /api/bookings", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers["content-type"]).toContain("application/json");
-    expect(response.body).toBeInstanceOf(Array);
-    expect(response.body).toHaveLength(0);
+    expect(response.body.data).toBeInstanceOf(Array);
+    expect(response.body.data).toHaveLength(0);
+    expect(response.body.pagination.totalItems).toBe(0);
   });
 
   test("returns all bookings from the database", async () => {
     const admin = await loginAs("admin");
-    const db = getDb();
-
-    await db.collection("bookings").insertOne({
-      id: "JRTEST123",
-      scheduleId: 1,
-      tripId: "TRIP001",
-      ticketClass: "standard",
-      selectedDay: "monday",
-      passengers: [
-        {
-          firstName: "John",
-          lastName: "Doe",
-          email: "john@example.com",
-          phone: "123456789",
-        },
-      ],
-    });
+    await insertTestBooking("JRTEST123", "john@example.com");
 
     const response = await admin.get("/api/bookings");
 
     expect(response.status).toBe(200);
-    expect(response.body).toHaveLength(1);
-    expect(response.body[0].id).toBe("JRTEST123");
-    expect(response.body[0].passengers[0].firstName).toBe("John");
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].id).toBe("JRTEST123");
+    expect(response.body.data[0].passengers[0].firstName).toBe("John");
+    expect(response.body.pagination.totalItems).toBe(1);
   });
 });
-
 
 describe("PUT /api/bookings/:id", () => {
   test("returns 401 when the user is not signed in", async () => {
@@ -171,7 +158,6 @@ describe("PUT /api/bookings/:id", () => {
   });
 });
 
-
 describe("DELETE /api/bookings/:id", () => {
   test("returns 401 when the user is not signed in", async () => {
     const response = await request(app)
@@ -227,7 +213,6 @@ describe("DELETE /api/bookings/:id", () => {
   });
 });
 
-
 describe("POST /trips/book", () => {
   test("creates a booking and redirects to its confirmation page", async () => {
     const bookingData = {
@@ -258,6 +243,7 @@ describe("POST /trips/book", () => {
     expect(savedBooking).not.toBeNull();
     expect(savedBooking.passengers[0].firstName).toBe("John");
   });
+
   test("rejects a booking without passengers", async () => {
     const bookingData = {
       scheduleId: 1,
@@ -272,6 +258,7 @@ describe("POST /trips/book", () => {
     expect(response.status).toBe(400);
     expect(response.body.error).toBe("Invalid booking information");
   });
+
   test("displays the confirmation page for an existing booking", async () => {
     const bookingData = {
       scheduleId: 1,
@@ -304,12 +291,14 @@ describe("POST /trips/book", () => {
     expect(response.text).toContain("John Doe");
     expect(response.text).toContain("john@example.com");
   });
+
   test("returns 404 when the booking does not exist", async () => {
     const response = await request(app).get("/trips/confirmation/UNKNOWN123");
 
     expect(response.status).toBe(404);
     expect(response.text).toContain("Booking not found");
   });
+
   test("displays the booking form for an existing schedule", async () => {
     const response = await request(app).get("/trips/booking/1");
 
@@ -323,6 +312,7 @@ describe("POST /trips/book", () => {
     expect(response.text).toContain("Premium Class");
     expect(response.text).toContain("First Class");
   });
+
   test("returns 404 when the schedule does not exist", async () => {
     const response = await request(app).get("/trips/booking/99999");
 

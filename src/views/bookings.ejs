@@ -44,7 +44,21 @@
             <tbody id="bookings-list"></tbody>
         </table>
     </div>
+    <nav id="bookings-pagination" aria-label="Booking pages" hidden>
+        <button id="bookings-prev" type="button" disabled>
+            Previous
+        </button>
 
+        <span id="bookings-page-info" aria-live="polite">
+            Page 1 of 1
+        </span>
+
+        <button id="bookings-next" type="button" disabled>
+            Next
+        </button>
+
+        <p id="bookings-pagination-summary" role="status"></p>
+    </nav>
     <template id="booking-row-template">
         <tr>
             <td data-field="reference"></td>
