@@ -1,27 +1,21 @@
-
 import { describe, expect, test } from "vitest";
 import request from "supertest";
 import app from "../app.js";
-import { Role } from "../src/models/users.js";
-import { createUser } from "../src/models/users.js";
+import {
+  createTestUser,
+  signIn,
+} from "./helpers/auth.js";
 
 async function loginAsAdmin() {
-  const email = "admin@example.com";
-  const password = "test-password";
-
-  const user = await createUser({
+  const admin = await createTestUser({
+    role: "admin",
     displayName: "Test Admin",
     username: "test_admin",
-    email,
-    password,
+    email: "admin@example.com",
   });
 
-  const adminRole = await Role.findOne({ name: "admin" });
-  user.role = adminRole._id;
-  await user.save();
-
   const agent = request.agent(app);
-  await agent.post("/login").type("form").send({ email, password });
+  await signIn(agent, admin);
 
   return agent;
 }
@@ -30,7 +24,7 @@ async function addUsers(count) {
   for (let index = 1; index <= count; index += 1) {
     const number = String(index).padStart(2, "0");
 
-    await createUser({
+    await createTestUser({
       displayName: `Test User ${number}`,
       username: `test_user_${number}`,
       email: `testuser${number}@example.com`,

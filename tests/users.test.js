@@ -1,67 +1,53 @@
 import request from "supertest";
 import app from "../app.js";
-import { Role } from "../src/models/users.js";
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test } from "vitest";
+import {
+  createTestUser,
+  signIn,
+} from "./helpers/auth.js";
 import {
   createUser,
   findUserByEmail,
-  verifyPassword
-} from '../src/models/users.js';
+  verifyPassword,
+} from "../src/models/users.js";
 
-describe('user model', () => {
-  test('creates a customer with a hashed password and finds them by email', async () => {
-    const password = 'correct-horse-battery-staple';
+describe("user model", () => {
+  test("creates a customer with a hashed password and finds them by email", async () => {
+    const password = "correct-horse-battery-staple";
+
     const user = await createUser({
-      name: 'Test User',
-      email: 'TEST@example.com',
-      password
+      name: "Test User",
+      email: "TEST@example.com",
+      password,
     });
 
     expect(user.passwordHash).not.toBe(password);
     expect(await verifyPassword(password, user.passwordHash)).toBe(true);
 
-    const foundUser = await findUserByEmail('test@example.com');
-    expect(foundUser.name).toBe('Test User');
-    expect(foundUser.role.name).toBe('customer');
+    const foundUser = await findUserByEmail("test@example.com");
+
+    expect(foundUser.name).toBe("Test User");
+    expect(foundUser.role.name).toBe("customer");
   });
 
-  test('returns null when the email is not registered', async () => {
-    await expect(findUserByEmail('missing@example.com')).resolves.toBeNull();
+  test("returns null when the email is not registered", async () => {
+    await expect(
+      findUserByEmail("missing@example.com"),
+    ).resolves.toBeNull();
   });
 
-  test('rejects an incorrect password', async () => {
+  test("rejects an incorrect password", async () => {
     const user = await createUser({
-      name: 'Test User',
-      email: 'test@example.com',
-      password: 'correct-password'
+      name: "Test User",
+      email: "test@example.com",
+      password: "correct-password",
     });
 
-    await expect(verifyPassword('incorrect-password', user.passwordHash))
-      .resolves.toBe(false);
+    await expect(
+      verifyPassword("incorrect-password", user.passwordHash),
+    ).resolves.toBe(false);
   });
 });
-
-async function loginAs(roleName) {
-  const email = `${roleName}@example.com`;
-  const password = "test-password";
-
-  const user = await createUser({
-    name: "Test User",
-    email,
-    password,
-  });
-
-  if (roleName === "admin") {
-    const adminRole = await Role.findOne({ name: "admin" });
-    user.role = adminRole._id;
-    await user.save();
-  }
-
-  const agent = request.agent(app);
-  await agent.post("/login").type("form").send({ email, password });
-
-  return agent;
-}
 
 describe("GET /api/users", () => {
   test("returns 401 when the visitor is not signed in", async () => {
@@ -72,49 +58,91 @@ describe("GET /api/users", () => {
       error: "Authentication required",
     });
   });
-  test("allows a customer to retrieve only their own account", async () => {
-    const customer = await loginAs("customer");
 
-    const response = await customer.get("/api/users");
+  test("allows a customer to retrieve only their own account", async () => {
+    const customer = await createTestUser({
+      role: "customer",
+      displayName: "Test Customer",
+      username: "test_customer",
+      email: "customer@example.com",
+    });
+
+    await createTestUser({
+      role: "customer",
+      displayName: "Another Customer",
+      username: "another_customer",
+      email: "another@example.com",
+    });
+
+    const agent = request.agent(app);
+    await signIn(agent, customer);
+
+    const response = await agent.get("/api/users");
 
     expect(response.status).toBe(200);
     expect(response.body.data).toHaveLength(1);
-    expect(response.body.data[0].email).toBe("customer@example.com");
-    expect(response.body.data[0]).not.toHaveProperty("passwordHash");
 
-    expect(response.body.pagination).toEqual({
-      page: 1,
-      limit: 10,
-      totalItems: 1,
-      totalPages: 1,
-      hasNextPage: false,
-      hasPreviousPage: false,
+    const returnedUser = response.body.data[0];
+
+    expect(returnedUser).toMatchObject({
+      displayName: "Test Customer",
+      username: "test_customer",
+      email: "customer@example.com",
+      role: {
+        name: "customer",
+      },
     });
 
-    expect(response.body.query).toEqual({
-      sort: "username",
-      order: "asc",
-    });
+    expect(returnedUser).not.toHaveProperty("passwordHash");
+    expect(returnedUser).not.toHaveProperty("password");
+    expect(returnedUser).not.toHaveProperty("session");
+    expect(returnedUser).not.toHaveProperty("sessionToken");
+
+    expect(response.body.pagination.totalItems).toBe(1);
   });
-  test("allows an admin to retrieve all user accounts", async () => {
-    const admin = await loginAs("admin");
 
-    await createUser({
-      name: "Another Customer",
-      email: "another@example.com",
-      password: "test-password",
+  test("allows an admin to retrieve all user accounts", async () => {
+    const admin = await createTestUser({
+      role: "admin",
+      displayName: "Test Admin",
+      username: "test_admin",
+      email: "admin@example.com",
     });
 
-    const response = await admin.get("/api/users");
+    await createTestUser({
+      role: "customer",
+      displayName: "First Customer",
+      username: "first_customer",
+      email: "first@example.com",
+    });
+
+    await createTestUser({
+      role: "customer",
+      displayName: "Second Customer",
+      username: "second_customer",
+      email: "second@example.com",
+    });
+
+    const agent = request.agent(app);
+    await signIn(agent, admin);
+
+    const response = await agent.get("/api/users");
 
     expect(response.status).toBe(200);
-    expect(response.body.data).toHaveLength(2);
+    expect(response.body.data).toHaveLength(3);
+    expect(response.body.pagination.totalItems).toBe(3);
+
+    const emails = response.body.data.map((user) => user.email);
+
+    expect(emails).toContain("admin@example.com");
+    expect(emails).toContain("first@example.com");
+    expect(emails).toContain("second@example.com");
 
     response.body.data.forEach((user) => {
       expect(user).not.toHaveProperty("passwordHash");
+      expect(user).not.toHaveProperty("password");
+      expect(user).not.toHaveProperty("session");
+      expect(user).not.toHaveProperty("sessionToken");
     });
-
-    expect(response.body.pagination.totalItems).toBe(2);
   });
-
 });
