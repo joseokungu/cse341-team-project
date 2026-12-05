@@ -719,17 +719,24 @@ router.put('/api/trips/:id', requireApiRole('admin'), updateTripById);
  */
 router.delete('/api/trips/:id', requireApiRole('admin'), deleteTripById);
 
+
 /**
  * @openapi
  * /api/bookings:
  *   get:
- *     summary: Get paginated bookings
+ *     summary: Get paginated and filtered bookings
  *     description: >
  *       Administrators can access all bookings.
  *       Customers can only access bookings containing their email.
  *       Bookings are sorted newest first by default so recent
  *       reservations appear first. Booking ID is used as a
  *       stable sorting tiebreaker.
+ *       Optional ticket class and booking creation date filters
+ *       can be combined with pagination and sorting.
+ *       Date boundaries are inclusive and use UTC.
+ *       Pagination totals count only authorized bookings
+ *       that match all applied filters.
+ *       Omitting a filter applies no restriction for that field.
  *     tags:
  *       - Bookings
  *     security:
@@ -768,12 +775,50 @@ router.delete('/api/trips/:id', requireApiRole('admin'), deleteTripById);
  *           type: string
  *           enum: [asc, desc]
  *           default: desc
+ *       - in: query
+ *         name: ticketClass
+ *         required: false
+ *         description: >
+ *           Filter bookings by ticket class.
+ *           Omit this parameter to include all ticket classes.
+ *         schema:
+ *           type: string
+ *           enum: [standard, premium, first]
+ *           example: first
+ *       - in: query
+ *         name: createdAfter
+ *         required: false
+ *         description: >
+ *           Include bookings created on or after this date.
+ *           Must be a valid calendar date in YYYY-MM-DD format.
+ *           The entire starting day is included using UTC.
+ *           Omit this parameter for no lower date boundary.
+ *         schema:
+ *           type: string
+ *           format: date
+ *           example: '2026-11-28'
+ *       - in: query
+ *         name: createdBefore
+ *         required: false
+ *         description: >
+ *           Include bookings created on or before this date.
+ *           Must be a valid calendar date in YYYY-MM-DD format.
+ *           The entire ending day is included using UTC.
+ *           Must not be earlier than createdAfter when both are provided.
+ *           Omit this parameter for no upper date boundary.
+ *         schema:
+ *           type: string
+ *           format: date
+ *           example: '2026-12-01'
  *     responses:
  *       200:
  *         description: >
- *           Paginated bookings with metadata and applied query
- *           options. Empty results and pages beyond the last
- *           page return an empty data array.
+ *           Paginated and filtered bookings with metadata and
+ *           applied query options. Pagination totals reflect
+ *           authorized bookings matching all active filters.
+ *           No matching bookings return an empty data array
+ *           with zero totalItems and totalPages.
+ *           Pages beyond the last page return an empty data array.
  *         content:
  *           application/json:
  *             schema:
@@ -831,10 +876,11 @@ router.delete('/api/trips/:id', requireApiRole('admin'), deleteTripById);
  *                       example: 10
  *                     totalItems:
  *                       type: integer
- *                       description: Total bookings accessible to the signed-in user
+ *                       description: Total authorized bookings matching all applied filters
  *                       example: 12
  *                     totalPages:
  *                       type: integer
+ *                       description: Total pages of matching bookings
  *                       example: 2
  *                     hasNextPage:
  *                       type: boolean
@@ -844,15 +890,39 @@ router.delete('/api/trips/:id', requireApiRole('admin'), deleteTripById);
  *                       example: false
  *                 query:
  *                   type: object
+ *                   required: [sort, order]
+ *                   description: Applied sorting options and any active filters
  *                   properties:
  *                     sort:
  *                       type: string
+ *                       enum: [createdAt, ticketClass, selectedDay, id]
  *                       example: createdAt
  *                     order:
  *                       type: string
+ *                       enum: [asc, desc]
  *                       example: desc
+ *                     ticketClass:
+ *                       type: string
+ *                       enum: [standard, premium, first]
+ *                       description: Included only when a ticket class filter is applied
+ *                       example: first
+ *                     createdAfter:
+ *                       type: string
+ *                       format: date
+ *                       description: Included only when a starting date filter is applied
+ *                       example: '2026-11-28'
+ *                     createdBefore:
+ *                       type: string
+ *                       format: date
+ *                       description: Included only when an ending date filter is applied
+ *                       example: '2026-12-01'
  *       400:
- *         description: Invalid or repeated query parameter
+ *         description: >
+ *           Invalid or repeated query parameter.
+ *           Includes invalid pagination, unsupported sorting options,
+ *           unknown ticket classes, incorrectly formatted dates,
+ *           impossible calendar dates, and inverted date ranges.
+ *           The response identifies the invalid parameter.
  *         content:
  *           application/json:
  *             schema:
@@ -861,10 +931,10 @@ router.delete('/api/trips/:id', requireApiRole('admin'), deleteTripById);
  *               properties:
  *                 error:
  *                   type: string
- *                   example: Invalid page value
+ *                   example: createdAfter must not be later than createdBefore
  *                 field:
  *                   type: string
- *                   example: page
+ *                   example: createdAfter
  *       401:
  *         description: Authentication required
  *         content:
