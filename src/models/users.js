@@ -101,3 +101,27 @@ export async function getUserById(id) {
     .populate("role", "name description")
     .lean();
 }
+
+// Update a user by ID. Passwords are hashed before they are stored.
+export async function updateUserById(id, fields) {
+  const updates = { ...fields };
+
+  if (updates.password !== undefined) {
+    updates.passwordHash = await bcrypt.hash(updates.password, HASH_COST);
+    delete updates.password;
+  }
+
+  return user
+    .findByIdAndUpdate(id, updates, {
+      new: true,
+      runValidators: true,
+    })
+    .select("-passwordHash")
+    .populate("role", "name description")
+    .lean();
+}
+
+// Delete a user by ID.
+export async function deleteUserById(id) {
+  return user.findByIdAndDelete(id).select("-passwordHash").lean();
+}

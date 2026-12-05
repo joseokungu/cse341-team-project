@@ -34,6 +34,8 @@ import {
 import {
   getAllUsers,
   getUserById,
+  updateUser,
+  deleteUser,
 } from '../controllers/users.js';
 
 const router = Router()
@@ -211,6 +213,104 @@ router.get('/api/users', requireApiLogin(), getAllUsers);
  *         description: Failed to fetch user
  */
 router.get('/api/users/:id', requireApiLogin(), getUserById);
+
+/**
+ * @openapi
+ * /api/users/{id}:
+ *   put:
+ *     summary: Update a user account
+ *     description: >
+ *       Administrators can update any account. Customers can update only
+ *       their own account. Only administrators can change a user's role.
+ *       Passwords are hashed before storage and password data is never returned.
+ *     tags:
+ *       - Users
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: MongoDB ObjectId of the user
+ *         schema:
+ *           type: string
+ *           example: 65a123456789abcdef123456
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             minProperties: 1
+ *             properties:
+ *               displayName:
+ *                 type: string
+ *                 minLength: 1
+ *                 maxLength: 100
+ *               username:
+ *                 type: string
+ *                 minLength: 3
+ *                 maxLength: 30
+ *                 pattern: '^[a-z0-9_]+$'
+ *               email:
+ *                 type: string
+ *                 format: email
+ *                 maxLength: 254
+ *               password:
+ *                 type: string
+ *                 minLength: 8
+ *                 maxLength: 72
+ *                 description: Maximum 72 UTF-8 bytes.
+ *               role:
+ *                 type: string
+ *                 enum: [customer, admin]
+ *                 description: Administrators only.
+ *             additionalProperties: false
+ *     responses:
+ *       200:
+ *         description: User updated successfully
+ *       400:
+ *         description: Invalid user ID or user data
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: User is not allowed to update this account
+ *       404:
+ *         description: User not found
+ *       409:
+ *         description: Email or username already exists
+ *       500:
+ *         description: Failed to update user
+ *   delete:
+ *     summary: Delete a user account (administrators only)
+ *     tags:
+ *       - Users
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: MongoDB ObjectId of the user
+ *         schema:
+ *           type: string
+ *           example: 65a123456789abcdef123456
+ *     responses:
+ *       204:
+ *         description: User deleted successfully
+ *       400:
+ *         description: Invalid user ID
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Administrator role required
+ *       404:
+ *         description: User not found
+ *       500:
+ *         description: Failed to delete user
+ */
+router.put('/api/users/:id', requireApiLogin(), updateUser);
+router.delete('/api/users/:id', requireApiRole("admin"), deleteUser);
 
 // The comment block below is YAML. Keep the indentation exactly as shown, because
 // a wrong indent can silently drop a route from the documentation.

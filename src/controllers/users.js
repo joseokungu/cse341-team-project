@@ -1,10 +1,13 @@
 import {
   getUsersPage as findUsersPage,
   getUserById as findUserById,
+  updateUserById,
+  deleteUserById,
 } from "../models/users.js";
 
 import mongoose from "mongoose";
 import { getRoleByName } from "../models/roles.js";
+import { validateUserUpdate } from "../includes/user-validation.js";
 import {
   buildPagination,
   buildSort,
@@ -153,6 +156,129 @@ export async function getUserById(req, res) {
 
     return res.status(500).json({
       error: "Failed to fetch user",
+    });
+  }
+}
+
+const DUPLICATE_KEY_ERROR = 11000;
+
+// Update a user according to the authenticated user's permissions.
+export async function updateUser(req, res) {
+  const { id } = req.params;
+  const isAdmin = req.user.role === "admin";
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return res.status(400).json({
+      error: "Invalid user ID",
+    });
+  }
+
+  // Customers can only update their own account.
+  if (
+    !isAdmin &&
+    !new mongoose.Types.ObjectId(req.user.id).equals(id)
+  ) {
+    return res.status(403).json({
+      error: "Forbidden",
+    });
+  }
+
+  const { errors, values } = validateUserUpdate(req.body, isAdmin);
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: "Invalid user data",
+      details: errors,
+    });
+  }
+
+  try {
+    // Resolve the role name to its MongoDB reference.
+    if (values.role) {
+      const selectedRole = await getRoleByName(values.role);
+
+      if (!selectedRole) {
+        return res.status(400).json({
+          error: `Unknown role: ${values.role}`,
+          field: "role",
+        });
+      }
+
+      values.role = selectedRole._id;
+    }
+
+    const updatedUser = await updateUserById(id, values);
+
+    if (!updatedUser) {
+      return res.status(404).json({
+        error: "User not found",
+      });
+    }
+
+    // Keep the current session synchronized after updating its own account.
+    if (
+      new mongoose.Types.ObjectId(req.user.id).equals(id) &&
+      req.session?.user
+    ) {
+      req.session.user.name = updatedUser.displayName;
+      req.session.user.username = updatedUser.username;
+      req.session.user.email = updatedUser.email;
+      req.session.user.role = updatedUser.role?.name ?? "customer";
+    }
+
+    return res.status(200).json(updatedUser);
+  } catch (error) {
+    if (error.code === DUPLICATE_KEY_ERROR) {
+      return res.status(409).json({
+        error: "An account with that email or username already exists.",
+      });
+    }
+
+    if (error.name === "ValidationError" || error.name === "CastError") {
+      return res.status(400).json({
+        error: "Invalid user data",
+      });
+    }
+
+    console.error("Error updating user:", error);
+
+    return res.status(500).json({
+      error: "Failed to update user",
+    });
+  }
+}
+
+// Delete a user. Only administrators are allowed.
+export async function deleteUser(req, res) {
+  const { id } = req.params;
+
+  if (req.user.role !== "admin") {
+    return res.status(403).json({
+      error: "Forbidden",
+    });
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return res.status(400).json({
+      error: "Invalid user ID",
+    });
+  }
+
+  try {
+    const deletedUser = await deleteUserById(id);
+
+    if (!deletedUser) {
+      return res.status(404).json({
+        error: "User not found",
+      });
+    }
+
+    return res.status(204).send();
+  } catch (error) {
+    console.error("Error deleting user:", error);
+
+    return res.status(500).json({
+      error: "Failed to delete user",
     });
   }
 }
