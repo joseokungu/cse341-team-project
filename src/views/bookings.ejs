@@ -9,6 +9,44 @@
 </section>
 
 <section class="bookings-catalog">
+
+    <form id="bookings-filters" class="bookings-filters">
+        <label for="bookings-ticket-class">
+            Ticket Class
+        </label>
+
+        <select id="bookings-ticket-class" name="ticketClass">
+            <option value="">All ticket classes</option>
+            <option value="standard">Standard</option>
+            <option value="premium">Premium</option>
+            <option value="first">First</option>
+        </select>
+
+        <label for="bookings-created-after">
+            From Date (UTC)
+        </label>
+
+        <input
+            type="date"
+            id="bookings-created-after"
+            name="createdAfter"
+        >
+
+        <label for="bookings-created-before">
+            To Date (UTC)
+        </label>
+
+        <input
+            type="date"
+            id="bookings-created-before"
+            name="createdBefore"
+        >
+
+        <button id="bookings-clear" type="button">
+            Clear Filters
+        </button>
+    </form>
+
     <div id="bookings-loading" class="bookings-state">
         Loading bookings...
     </div>
