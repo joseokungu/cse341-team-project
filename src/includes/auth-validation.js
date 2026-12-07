@@ -68,9 +68,12 @@ export function validateLogin(body) {
   return { errors, values: { email, password } };
 }
 
-export function validateUserUpdate(body) {
+const ROLE_NAMES = ["customer", "admin"];
+
+export function validateUserUpdate(body, { allowRole = false } = {}) {
   const errors = [];
   const changes = {};
+  let roleName;
 
   if (body.displayName !== undefined) {
     const displayName = asText(body.displayName).trim();
@@ -102,9 +105,17 @@ export function validateUserUpdate(body) {
     }
   }
 
-  if (errors.length === 0 && Object.keys(changes).length === 0) {
+  if (allowRole && body.role !== undefined) {
+    if (ROLE_NAMES.includes(body.role)) {
+      roleName = body.role;
+    } else {
+      errors.push("Role must be customer or admin.");
+    }
+  }
+
+  if (errors.length === 0 && Object.keys(changes).length === 0 && roleName === undefined) {
     errors.push("Send at least one of displayName, username, or email.");
   }
 
-  return { errors, changes };
+  return { errors, changes, roleName };
 }

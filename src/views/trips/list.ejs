@@ -1,23 +1,43 @@
 <%- include('../partials/header') %>
 <h1><%- title %></h1>
 
-<div id="filters">
-    Search by Region:
+<%# The dropdown options come from the same lists the API accepts (see the controller). %>
+<form id="trips-filters" role="search" novalidate>
+    <label for="region-filter">Region:</label>
     <select id="region-filter">
         <option value="all">All Regions</option>
+        <% regions.forEach((region) => { %>
+            <option value="<%= region %>"><%= region.charAt(0).toUpperCase() + region.slice(1) %></option>
+        <% }) %>
     </select>
 
-    Search by Season:
+    <label for="season-filter">Season:</label>
     <select id="season-filter">
         <option value="all">Any Season</option>
+        <% seasons.forEach((season) => { %>
+            <option value="<%= season %>"><%= season.charAt(0).toUpperCase() + season.slice(1) %></option>
+        <% }) %>
     </select>
-</div>
+
+    <label for="trip-search">Search:</label>
+    <input id="trip-search" type="search" name="q" maxlength="100"
+        placeholder="Name or description">
+    <button type="submit" id="trips-search-button">Search</button>
+    <button type="button" id="trips-clear">Clear</button>
+</form>
 
 <section class="trips-catalog" aria-live="polite">
     <div class="trips-state" id="trips-loading">Loading trips...</div>
     <div class="trips-state" id="trips-empty" hidden>No trips match your filters.</div>
     <div class="trips-state trips-error" id="trips-error" hidden>Unable to load trips right now. Please try again in a moment.</div>
     <div class="routes-grid" id="trips-list"></div>
+
+    <nav id="trips-pagination" class="trips-pagination" aria-label="Trip pages" hidden>
+        <button type="button" id="trips-prev">Previous</button>
+        <span id="trips-page-label"></span>
+        <button type="button" id="trips-next">Next</button>
+        <p id="trips-summary" role="status"></p>
+    </nav>
 
     <template id="trip-card-template">
         <div class="route-card">

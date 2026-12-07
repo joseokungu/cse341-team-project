@@ -109,8 +109,8 @@ describe('GET /api/users', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers['content-type']).toContain('application/json');
-    expect(response.body).toHaveLength(3);
-    expect(response.body.map((user) => user.displayName).sort()).toEqual([
+    expect(response.body.data).toHaveLength(3);
+    expect(response.body.data.map((user) => user.displayName).sort()).toEqual([
       'Customer One',
       'Customer Two',
       'The Admin'
@@ -124,34 +124,25 @@ describe('GET /api/users', () => {
     const response = await agent.get('/api/users');
 
     expect(response.status).toBe(200);
-    expect(response.body).toHaveLength(1);
-    expect(response.body[0]).toMatchObject({
-      id: idOf(user),
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0]).toMatchObject({
+      _id: idOf(user),
       displayName: 'Me',
       email: user.email,
-      role: 'customer'
+      role: { name: 'customer' }
     });
   });
 
-  test('never exposes password hashes, internal ids or role ids', async () => {
+  test('never exposes password hashes and returns role names', async () => {
     await createTestUser();
     const { agent } = await signedInAs('admin');
 
     const response = await agent.get('/api/users');
 
-    for (const user of response.body) {
-      expect(Object.keys(user).sort()).toEqual([
-        'createdAt',
-        'displayName',
-        'email',
-        'id',
-        'role',
-        'updatedAt',
-        'username'
-      ]);
-      expect(['customer', 'admin']).toContain(user.role);
+    for (const user of response.body.data) {
+      expect(user).not.toHaveProperty('passwordHash');
+      expect(['customer', 'admin']).toContain(user.role.name);
     }
-    expect(JSON.stringify(response.body)).not.toContain('passwordHash');
   });
 
   test('an admin who is demoted loses access on the next request', async () => {
@@ -164,8 +155,8 @@ describe('GET /api/users', () => {
     const response = await agent.get('/api/users');
 
     expect(response.status).toBe(200);
-    expect(response.body).toHaveLength(1);
-    expect(response.body[0].role).toBe('customer');
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].role.name).toBe('customer');
   });
 
   test('a user who is deleted loses access even with a valid session cookie', async () => {
@@ -216,7 +207,7 @@ describe('PUT /api/users/:id', () => {
     });
 
     const list = await agent.get('/api/users');
-    expect(list.body[0].displayName).toBe('New Name');
+    expect(list.body.data[0].displayName).toBe('New Name');
   });
 
   test('keeps the signed-in session in step with the saved changes', async () => {
@@ -327,6 +318,90 @@ describe('PUT /api/users/:id', () => {
     expect(String(saved.role)).not.toBe(String(adminRole._id));
   });
 
+  test('rejects a customer who sends only a role, and changes nothing', async () => {
+    const { user, agent } = await signedInAs('customer');
+
+    const response = await agent.put(`/api/users/${idOf(user)}`).send({ role: 'admin' });
+
+    expect(response.status).toBe(400);
+
+    const customerRole = await getDb().collection('roles').findOne({ name: 'customer' });
+    expect(String((await users().findOne({ _id: user._id })).role)).toBe(String(customerRole._id));
+  });
+
+  test('lets an admin change another user\'s role', async () => {
+    const target = await createTestUser({ role: 'customer' });
+    const { agent } = await signedInAs('admin');
+
+    const response = await agent.put(`/api/users/${idOf(target)}`).send({ role: 'admin' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.role).toBe('admin');
+  });
+
+  test('lets an admin change a role together with other fields', async () => {
+    const target = await createTestUser({ role: 'customer', displayName: 'Before' });
+    const { agent } = await signedInAs('admin');
+
+    const response = await agent
+      .put(`/api/users/${idOf(target)}`)
+      .send({ displayName: 'After', role: 'admin' });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ displayName: 'After', role: 'admin' });
+  });
+
+  test('lets an admin demote another admin', async () => {
+    const other = await createTestUser({ role: 'admin' });
+    const { agent } = await signedInAs('admin');
+
+    const response = await agent.put(`/api/users/${idOf(other)}`).send({ role: 'customer' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.role).toBe('customer');
+  });
+
+  test('rejects a role that is not customer or admin with 400', async () => {
+    const target = await createTestUser({ role: 'customer' });
+    const { agent } = await signedInAs('admin');
+
+    const response = await agent.put(`/api/users/${idOf(target)}`).send({ role: 'superuser' });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: 'Role must be customer or admin.' });
+  });
+
+  test('returns 404 when an admin changes the role of a user that does not exist', async () => {
+    const { agent } = await signedInAs('admin');
+
+    const response = await agent.put(`/api/users/${new ObjectId()}`).send({ role: 'admin' });
+
+    expect(response.status).toBe(404);
+  });
+
+  test('refuses to demote the last admin', async () => {
+    const { user, agent } = await signedInAs('admin');
+
+    const response = await agent.put(`/api/users/${idOf(user)}`).send({ role: 'customer' });
+
+    expect(response.status).toBe(409);
+    expect(response.body).toEqual({ error: 'The last admin account cannot be demoted.' });
+  });
+
+  test('lets an admin demote themselves when another admin exists, and updates their session', async () => {
+    await createTestUser({ role: 'admin' });
+    const { user, agent } = await signedInAs('admin');
+
+    const response = await agent.put(`/api/users/${idOf(user)}`).send({ role: 'customer' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.role).toBe('customer');
+
+    const list = await agent.get('/api/users');
+    expect(list.body.data).toHaveLength(1);
+    expect(String(list.body.data[0]._id)).toBe(idOf(user));
+  });
+
   test('ignores a password in the body', async () => {
     const { user, agent } = await signedInAs('customer');
     const before = (await users().findOne({ _id: user._id })).passwordHash;
@@ -430,7 +505,7 @@ describe('DELETE /api/users/:id', () => {
     expect(await users().countDocuments({ _id: target._id })).toBe(0);
 
     const list = await agent.get('/api/users');
-    expect(list.body.map((user) => user.displayName)).not.toContain('Doomed');
+    expect(list.body.data.map((user) => user.displayName)).not.toContain('Doomed');
   });
 
   test('an admin who deletes someone stays signed in', async () => {

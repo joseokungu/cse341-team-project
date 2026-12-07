@@ -46,6 +46,14 @@
         <label for="edit-email">Email</label>
         <input id="edit-email" name="email" type="email" maxlength="254" required>
 
+        <% if (user.role === 'admin') { %>
+            <label for="edit-role">Role</label>
+            <select id="edit-role" name="role" required>
+                <option value="customer">customer</option>
+                <option value="admin">admin</option>
+            </select>
+        <% } %>
+
         <div class="user-edit-actions">
             <button type="submit">Save changes</button>
             <button type="button" id="user-edit-cancel">Cancel</button>

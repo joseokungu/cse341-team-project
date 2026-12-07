@@ -1,7 +1,10 @@
 import {
   getAllBookings as findAllBookings,
+  getBookingsByPassengerEmail,
   createBooking,
   getBookingById as findBookingById,
+  updateBooking,
+  deleteBooking,
 } from "../models/bookings.js";
 
 import { getDb } from "../db/connect.js";
@@ -10,7 +13,10 @@ import { generateConfirmationCode } from "../includes/helpers.js";
 // Retrieve all bookings and return them as JSON.
 export async function getAllBookings(req, res) {
   try {
-    const bookings = await findAllBookings();
+    const bookings =
+      req.user.role === "admin"
+        ? await findAllBookings()
+        : await getBookingsByPassengerEmail(req.user.email);
 
     return res.status(200).json(bookings);
   } catch (error) {
@@ -19,6 +25,108 @@ export async function getAllBookings(req, res) {
     return res.status(500).json({
       error: "Failed to fetch bookings",
     });
+  }
+}
+
+
+// Update a booking after checking the user's permissions.
+export async function updateBookingById(req, res) {
+  try {
+    const { id } = req.params;
+    const existingBooking = await findBookingById(id);
+
+    if (!existingBooking) {
+      return res.status(404).json({ error: "Booking not found" });
+    }
+
+    const isAdmin = req.user.role === "admin";
+    const userEmail = req.user.email?.toLowerCase();
+
+    const isPassenger = existingBooking.passengers.some(
+      (passenger) => passenger.email?.toLowerCase() === userEmail
+    );
+
+    if (!isAdmin && !isPassenger) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
+    const body = req.body;
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return res.status(400).json({ error: "Invalid booking information" });
+    }
+
+    const allowedFields = ["ticketClass", "selectedDay", "passengers"];
+    const submittedFields = Object.keys(body);
+
+    if (
+      submittedFields.length === 0 ||
+      submittedFields.some((field) => !allowedFields.includes(field))
+    ) {
+      return res.status(400).json({ error: "Invalid booking information" });
+    }
+
+    if (
+      ("ticketClass" in body && typeof body.ticketClass !== "string") ||
+      ("selectedDay" in body && typeof body.selectedDay !== "string") ||
+      ("passengers" in body &&
+        (!Array.isArray(body.passengers) ||
+          body.passengers.length < 1 ||
+          body.passengers.length > 8 ||
+          body.passengers.some(
+            (passenger) =>
+              !passenger ||
+              typeof passenger !== "object" ||
+              Array.isArray(passenger) ||
+              ["firstName", "lastName", "email", "phone"].some(
+                (field) => typeof passenger[field] !== "string"
+              )
+          )))
+    ) {
+      return res.status(400).json({ error: "Invalid booking information" });
+    }
+
+    const updatedBooking = await updateBooking(id, body);
+
+    return res.status(200).json(updatedBooking);
+  } catch (error) {
+    if (error.name === "ValidationError" || error.name === "CastError") {
+      return res.status(400).json({ error: "Invalid booking information" });
+    }
+
+    console.error("Error updating booking:", error);
+    return res.status(500).json({ error: "Failed to update booking" });
+  }
+}
+
+
+// Delete a booking after checking the user's permissions.
+export async function deleteBookingById(req, res) {
+  try {
+    const { id } = req.params;
+    const existingBooking = await findBookingById(id);
+
+    if (!existingBooking) {
+      return res.status(404).json({ error: "Booking not found" });
+    }
+
+    const isAdmin = req.user.role === "admin";
+    const userEmail = req.user.email?.toLowerCase();
+
+    const isPassenger = existingBooking.passengers.some(
+      (passenger) => passenger.email?.toLowerCase() === userEmail
+    );
+
+    if (!isAdmin && !isPassenger) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
+    await deleteBooking(id);
+
+    return res.status(204).send();
+  } catch (error) {
+    console.error("Error deleting booking:", error);
+    return res.status(500).json({ error: "Failed to delete booking" });
   }
 }
 

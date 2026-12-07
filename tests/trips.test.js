@@ -4,20 +4,22 @@ import app from '../app.js';
 import { getDb } from '../src/db/connect.js';
 
 describe('GET /api/trips', () => {
-  test('returns a JSON array of trips', async () => {
+  test('returns a page of trips with pagination details', async () => {
     const response = await request(app).get('/api/trips');
 
     expect(response.status).toBe(200);
     expect(response.headers['content-type']).toContain('application/json');
-    expect(response.body).toBeInstanceOf(Array);
+    expect(response.body.data).toBeInstanceOf(Array);
+    expect(response.body.pagination).toBeTypeOf('object');
+    expect(response.body.query).toEqual({ sort: 'name', order: 'asc' });
   });
 
   test('returns the trips from the starter data', async () => {
     const response = await request(app).get('/api/trips');
 
     expect(response.status).toBe(200);
-    expect(response.body).toHaveLength(6);
-    expect(response.body).toEqual(
+    expect(response.body.data).toHaveLength(6);
+    expect(response.body.data).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           id: 'alpine-panorama',
@@ -39,7 +41,7 @@ describe('GET /api/trips', () => {
 
     const response = await request(app).get('/api/trips');
 
-    expect(response.body).toEqual(
+    expect(response.body.data).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: 'test-line' })])
     );
   });
@@ -77,6 +79,16 @@ describe('GET /trips', () => {
     expect(response.text).toContain('id="trips-list"');
     expect(response.text).toContain('id="trip-card-template"');
     expect(response.text).not.toContain('Alpine Panorama Express');
+  });
+
+  test('renders the pagination controls', async () => {
+    const response = await request(app).get('/trips');
+
+    expect(response.text).toContain('id="trips-pagination"');
+    expect(response.text).toContain('aria-label="Trip pages"');
+    expect(response.text).toContain('id="trips-prev"');
+    expect(response.text).toContain('id="trips-next"');
+    expect(response.text).toContain('id="trips-summary"');
   });
 });
 

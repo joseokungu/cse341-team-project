@@ -14,16 +14,139 @@
 // matches the one in its OpenAPI comment exactly.
 import { Router } from 'express';
 import { getAllTrains } from '../controllers/trains.js';
-import { getAllBookings } from '../controllers/bookings.js';
+import {
+  getAllBookings,
+  updateBookingById,
+  deleteBookingById,
+} from '../controllers/bookings.js';
 import { getAllTrips, getTripById } from '../controllers/trips.js';
+import { requireApiLogin } from '../middleware/auth.js';
 import {
   getSchedulesForTrip,
   getSchedulesForTripAndMonth,
 } from "../controllers/schedules.js";
-import { deleteUser, getAllUsers, updateUser } from "../controllers/users.js";
-import { requireLoginApi } from "../middleware/auth.js";
+import {
+  deleteUser,
+  getAllUsers,
+  updateUser,
+} from "../controllers/users.js";
 
-const router = Router();
+const router = Router()
+
+/**
+ * @openapi
+ * /api/users:
+ *   get:
+ *     summary: Get a paginated list of users accessible to the authenticated user
+ *     tags:
+ *       - Users
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 50
+ *           default: 10
+ *       - in: query
+ *         name: sort
+ *         schema:
+ *           type: string
+ *           enum: [username, displayName, email, createdAt]
+ *           default: username
+ *       - in: query
+ *         name: order
+ *         schema:
+ *           type: string
+ *           enum: [asc, desc]
+ *           default: asc
+ *       - in: query
+ *         name: role
+ *         description: Filter users by role name
+ *         schema:
+ *           type: string
+ *           enum: [customer, admin]
+ *       - in: query
+ *         name: q
+ *         description: Search by display name, username, or email (case-insensitive)
+ *         schema:
+ *           type: string
+ *           maxLength: 100
+ *     responses:
+ *       200:
+ *         description: Paginated users. Admins receive all users; customers receive only their own account.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       _id:
+ *                         type: string
+ *                       displayName:
+ *                         type: string
+ *                       username:
+ *                         type: string
+ *                       email:
+ *                         type: string
+ *                       role:
+ *                         type: object
+ *                         properties:
+ *                           name:
+ *                             type: string
+ *                           description:
+ *                             type: string
+ *                       createdAt:
+ *                         type: string
+ *                         format: date-time
+ *                 pagination:
+ *                   type: object
+ *                   properties:
+ *                     page:
+ *                       type: integer
+ *                     limit:
+ *                       type: integer
+ *                     totalItems:
+ *                       type: integer
+ *                     totalPages:
+ *                       type: integer
+ *                     hasNextPage:
+ *                       type: boolean
+ *                     hasPreviousPage:
+ *                       type: boolean
+ *                 query:
+ *                   type: object
+ *                   properties:
+ *                     sort:
+ *                       type: string
+ *                     order:
+ *                       type: string
+ *                     role:
+ *                       type: string
+ *                       enum: [customer, admin]
+ *                     q:
+ *                       type: string
+ *                       description: Applied keyword search
+ *       400:
+ *         description: Invalid pagination, sorting, role, or search parameters
+ *       401:
+ *         description: Authentication required
+ *       500:
+ *         description: Failed to fetch users
+ */
+router.get('/api/users', requireApiLogin(), getAllUsers);
 
 // The comment block below is YAML. Keep the indentation exactly as shown, because
 // a wrong indent can silently drop a route from the documentation.
@@ -129,18 +252,90 @@ router.get('/api/trains', getAllTrains);
  * @openapi
  * /api/trips:
  *   get:
- *     summary: Get all trips
+ *     summary: Get one page of trips, optionally filtered or searched
+ *     description: >
+ *       Returns trips 10 at a time by default. The response includes the trips in
+ *       `data`, paging details in `pagination`, and the sort and filters that were
+ *       applied in `query`. Filters can be combined. `totalItems` and `totalPages`
+ *       count only the trips that match them. `q` is a case-insensitive "contains"
+ *       search of the trip name and description, so `alp` finds "Alpine".
+ *       Trips are always ordered by the chosen field, then by `id`, so pages never
+ *       repeat or skip a trip. A page past the last page returns an empty `data` array.
  *     tags:
  *       - Trips
+ *     parameters:
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/Limit'
+ *       - in: query
+ *         name: sort
+ *         required: false
+ *         description: Field to sort by.
+ *         schema:
+ *           type: string
+ *           enum: [name, region, distance, bestSeason]
+ *           default: name
+ *       - $ref: '#/components/parameters/Order'
+ *       - in: query
+ *         name: region
+ *         required: false
+ *         description: Only trips in this region.
+ *         schema:
+ *           type: string
+ *           enum: [central, hokkaido, kansai, northern]
+ *       - in: query
+ *         name: season
+ *         required: false
+ *         description: Only trips whose best season is this one.
+ *         schema:
+ *           type: string
+ *           enum: [spring, summer, autumn, winter]
+ *       - in: query
+ *         name: q
+ *         required: false
+ *         description: Keyword to look for in the trip name or description (1 to 100 characters).
+ *         schema:
+ *           type: string
+ *           minLength: 1
+ *           maxLength: 100
+ *           example: alpine
  *     responses:
  *       200:
- *         description: A JSON array of trips
+ *         description: One page of trips
  *         content:
  *           application/json:
  *             schema:
- *               type: array
- *               items:
- *                 $ref: '#/components/schemas/Trip'
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Trip'
+ *                 pagination:
+ *                   $ref: '#/components/schemas/Pagination'
+ *                 query:
+ *                   type: object
+ *                   properties:
+ *                     sort:
+ *                       type: string
+ *                       example: name
+ *                     order:
+ *                       type: string
+ *                       example: asc
+ *                     region:
+ *                       type: string
+ *                       example: central
+ *                     season:
+ *                       type: string
+ *                       example: autumn
+ *                     q:
+ *                       type: string
+ *                       example: alpine
+ *       400:
+ *         description: A query parameter is not valid (the response names the field)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/QueryError'
  *       500:
  *         description: Unexpected server error
  *         content:
@@ -194,6 +389,8 @@ router.get('/api/trips/:id', getTripById);
  *     summary: Get all bookings
  *     tags:
  *       - Bookings
+ *     security:
+ *       - cookieAuth: []
  *     responses:
  *       200:
  *         description: A JSON array of bookings
@@ -240,8 +437,117 @@ router.get('/api/trips/:id', getTripById);
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Authentication required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       403:
+ *         description: Access to the requested bookings is forbidden
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
  */
-router.get('/api/bookings', getAllBookings);
+router.get('/api/bookings', requireApiLogin(), getAllBookings);
+
+/**
+ * @openapi
+ * /api/bookings/{id}:
+ *   put:
+ *     summary: Update an existing booking
+ *     tags:
+ *       - Bookings
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: Booking confirmation code
+ *         schema:
+ *           type: string
+ *           example: JRABC12345
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               ticketClass:
+ *                 type: string
+ *                 enum: [standard, premium, first]
+ *               selectedDay:
+ *                 type: string
+ *               passengers:
+ *                 type: array
+ *                 minItems: 1
+ *                 maxItems: 8
+ *                 items:
+ *                   type: object
+ *                   required:
+ *                     - firstName
+ *                     - lastName
+ *                     - email
+ *                     - phone
+ *                   properties:
+ *                     firstName:
+ *                       type: string
+ *                     lastName:
+ *                       type: string
+ *                     email:
+ *                       type: string
+ *                     phone:
+ *                       type: string
+ *     responses:
+ *       200:
+ *         description: Booking updated successfully
+ *       400:
+ *         description: Invalid booking information
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: User is not authorized to update this booking
+ *       404:
+ *         description: Booking not found
+ *       500:
+ *         description: Unexpected server error
+ */
+router.put('/api/bookings/:id', requireApiLogin(), updateBookingById);
+
+
+/**
+ * @openapi
+ * /api/bookings/{id}:
+ *   delete:
+ *     summary: Delete an existing booking
+ *     tags:
+ *       - Bookings
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: Booking confirmation code
+ *         schema:
+ *           type: string
+ *           example: JRABC12345
+ *     responses:
+ *       204:
+ *         description: Booking deleted successfully
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: User is not authorized to delete this booking
+ *       404:
+ *         description: Booking not found
+ *       500:
+ *         description: Unexpected server error
+ */
+router.delete('/api/bookings/:id', requireApiLogin(), deleteBookingById);
 
 
 /**
@@ -356,7 +662,7 @@ router.get('/api/trips/:id/schedules', (req, res) => {
  *           format: date-time
  *     UserUpdate:
  *       type: object
- *       description: Send one or more editable fields. Role and password are ignored.
+ *       description: Send one or more editable fields. Only an admin may send role; a password is always ignored.
  *       properties:
  *         displayName:
  *           type: string
@@ -367,48 +673,18 @@ router.get('/api/trips/:id/schedules', (req, res) => {
  *           description: 3 to 30 lowercase letters, digits, or underscores
  *         email:
  *           type: string
+ *         role:
+ *           type: string
+ *           enum: [customer, admin]
+ *           description: Admins only
  */
-
-/**
- * @openapi
- * /api/users:
- *   get:
- *     summary: Get users
- *     description: Admins get every user; other signed-in users get only their own account.
- *     tags:
- *       - Users
- *     security:
- *       - cookieAuth: []
- *     responses:
- *       200:
- *         description: A JSON array of users
- *         content:
- *           application/json:
- *             schema:
- *               type: array
- *               items:
- *                 $ref: '#/components/schemas/User'
- *       401:
- *         description: Not signed in
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
- *       500:
- *         description: Unexpected server error
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
- */
-router.get('/api/users', requireLoginApi, getAllUsers);
 
 /**
  * @openapi
  * /api/users/{id}:
  *   put:
  *     summary: Update a user
- *     description: Users can update themselves; admins can update any user. Roles cannot be changed.
+ *     description: Users can update themselves; admins can update any user and can also change roles. Roles sent by non-admins are ignored. The last admin cannot be demoted.
  *     tags:
  *       - Users
  *     security:
@@ -457,7 +733,7 @@ router.get('/api/users', requireLoginApi, getAllUsers);
  *             schema:
  *               $ref: '#/components/schemas/Error'
  *       409:
- *         description: Email or username already in use
+ *         description: Email or username already in use, or the last admin cannot be demoted
  *         content:
  *           application/json:
  *             schema:
@@ -521,7 +797,7 @@ router.get('/api/users', requireLoginApi, getAllUsers);
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.put('/api/users/:id', requireLoginApi, updateUser);
-router.delete('/api/users/:id', requireLoginApi, deleteUser);
+router.put('/api/users/:id', requireApiLogin(), updateUser);
+router.delete('/api/users/:id', requireApiLogin(), deleteUser);
 
 export default router;

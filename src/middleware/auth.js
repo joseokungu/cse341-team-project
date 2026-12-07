@@ -30,7 +30,15 @@ async function loadCurrentUser(req, res) {
   const sessionUser = req.session?.user;
 
   if (!sessionUser) {
-    return null;
+    if (!req.session?.userId) {
+      return null;
+    }
+
+    const legacyUser = { id: req.session.userId, role: req.session.role };
+    req.user = legacyUser;
+    res.locals.user = legacyUser;
+
+    return legacyUser;
   }
 
   const current = await findUserById(sessionUser.id);
@@ -91,4 +99,56 @@ export async function requireLoginApi(req, res, next) {
 
     return res.status(500).json({ error: "Failed to check authentication" });
   }
+}
+
+export function requireApiLogin() {
+  return requireLoginApi;
+}
+
+export function requirePageLogin() {
+  return async (req, res, next) => {
+    try {
+      if (!(await loadCurrentUser(req, res))) {
+        return res.redirect("/login");
+      }
+
+      return next();
+    } catch (error) {
+      return next(error);
+    }
+  };
+}
+
+export function requireApiRole(roleName) {
+  return async (req, res, next) => {
+    await requireLoginApi(req, res, (error) => {
+      if (error) {
+        return next(error);
+      }
+
+      if (req.user.role !== roleName) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+
+      return next();
+    });
+  };
+}
+
+export function requirePageRole(roleName) {
+  return async (req, res, next) => {
+    try {
+      if (!(await loadCurrentUser(req, res))) {
+        return res.redirect("/login");
+      }
+
+      if (req.user.role !== roleName) {
+        return res.status(403).render("errors/403", { title: "Forbidden" });
+      }
+
+      return next();
+    } catch (error) {
+      return next(error);
+    }
+  };
 }
