@@ -74,6 +74,24 @@ describe("GET /api/users search and filters", () => {
         expect(response.body.query.q).toBe("Jean");
         expect(response.body.pagination.totalItems).toBe(1);
     });
+
+    test("searches users case-insensitively", async () => {
+        const admin = await loginAs("admin");
+
+        await createTestUser({
+            displayName: "Jean Mukendi",
+            username: "jean_mukendi",
+            email: "jean@example.com",
+        });
+
+        const response = await admin.get("/api/users?q=JEAN");
+
+        expect(response.status).toBe(200);
+        expect(response.body.data).toHaveLength(1);
+        expect(response.body.data[0].displayName).toBe("Jean Mukendi");
+        expect(response.body.pagination.totalItems).toBe(1);
+    });
+
     test("searches users by username", async () => {
         const admin = await loginAs("admin");
 
@@ -166,6 +184,58 @@ describe("GET /api/users search and filters", () => {
             hasPreviousPage: false,
         });
     });
+
+    test("combines search, role, and pagination filters", async () => {
+        const admin = await loginAs("admin");
+
+        await createTestUser({
+            displayName: "Alice Customer One",
+            username: "alice_one",
+            email: "alice.one@example.com",
+        });
+
+        await createTestUser({
+            displayName: "Alice Customer Two",
+            username: "alice_two",
+            email: "alice.two@example.com",
+        });
+
+        await createTestUser({
+            role: "admin",
+            displayName: "Alice Administrator",
+            username: "alice_admin",
+            email: "alice.admin@example.com",
+        });
+
+        await createTestUser({
+            displayName: "Bob Customer",
+            username: "bob_customer",
+            email: "bob@example.com",
+        });
+
+        const response = await admin.get(
+            "/api/users?q=Alice&role=customer&page=2&limit=1",
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body.data).toHaveLength(1);
+        expect(response.body.data[0].email).toBe("alice.two@example.com");
+
+        expect(response.body.pagination).toMatchObject({
+            page: 2,
+            limit: 1,
+            totalItems: 2,
+            totalPages: 2,
+            hasNextPage: false,
+            hasPreviousPage: true,
+        });
+
+        expect(response.body.query).toMatchObject({
+            q: "Alice",
+            role: "customer",
+        });
+    });
+
     test("returns an empty result when no users match", async () => {
         const admin = await loginAs("admin");
 
@@ -173,8 +243,14 @@ describe("GET /api/users search and filters", () => {
 
         expect(response.status).toBe(200);
         expect(response.body.data).toEqual([]);
-        expect(response.body.pagination.totalItems).toBe(0);
-        expect(response.body.pagination.totalPages).toBe(0);
+        expect(response.body.pagination).toMatchObject({
+            page: 1,
+            limit: 10,
+            totalItems: 0,
+            totalPages: 0,
+            hasNextPage: false,
+            hasPreviousPage: false,
+        });
     });
     test("prevents customers from searching for other users", async () => {
         const customer = await loginAs("customer");
