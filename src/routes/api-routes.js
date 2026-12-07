@@ -16,6 +16,7 @@ import { Router } from 'express';
 import { getAllTrains } from '../controllers/trains.js';
 import {
   getAllBookings,
+  getBookingById,
   updateBookingById,
   deleteBookingById,
 } from '../controllers/bookings.js';
@@ -1054,6 +1055,61 @@ router.delete('/api/trips/:id', requireApiRole('admin'), deleteTripById);
  */
 router.get('/api/bookings', requireApiLogin(), getAllBookings);
 
+/**
+ * @swagger
+ * /api/bookings/{id}:
+ *   get:
+ *     summary: Retrieve a single booking
+ *     description: Administrators can retrieve any booking. Customers can only retrieve bookings associated with their passenger email.
+ *     tags: [Bookings]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Booking confirmation ID
+ *     responses:
+ *       200:
+ *         description: Booking retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 id:
+ *                   type: string
+ *                 scheduleId:
+ *                   type: integer
+ *                 tripId:
+ *                   type: string
+ *                 ticketClass:
+ *                   type: string
+ *                 selectedDay:
+ *                   type: string
+ *                 passengers:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       firstName:
+ *                         type: string
+ *                       lastName:
+ *                         type: string
+ *                       email:
+ *                         type: string
+ *                       phone:
+ *                         type: string
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Forbidden
+ *       404:
+ *         description: Booking not found
+ *       500:
+ *         description: Failed to fetch booking
+ */
+router.get('/api/bookings/:id', requireApiLogin(), getBookingById);
 
 /**
  * @openapi
