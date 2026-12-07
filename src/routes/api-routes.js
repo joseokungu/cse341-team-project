@@ -16,20 +16,28 @@ import { Router } from 'express';
 import { getAllTrains } from '../controllers/trains.js';
 import {
   getAllBookings,
+  getBookingById,
   updateBookingById,
   deleteBookingById,
 } from '../controllers/bookings.js';
-import { getAllTrips, getTripById } from '../controllers/trips.js';
-import { requireApiLogin } from '../middleware/auth.js';
+import {
+  createTrip,
+  deleteTripById,
+  getAllTrips,
+  getTripById,
+  updateTripById,
+} from '../controllers/trips.js';
+import { requireApiLogin, requireApiRole } from '../middleware/auth.js';
 import {
   getSchedulesForTrip,
   getSchedulesForTripAndMonth,
 } from "../controllers/schedules.js";
 import {
-  deleteUser,
   getAllUsers,
+  getUserById,
   updateUser,
-} from "../controllers/users.js";
+  deleteUser,
+} from '../controllers/users.js';
 
 const router = Router()
 
@@ -148,6 +156,163 @@ const router = Router()
  */
 router.get('/api/users', requireApiLogin(), getAllUsers);
 
+/**
+ * @openapi
+ * /api/users/{id}:
+ *   get:
+ *     summary: Get one user by ID
+ *     description: Admins can retrieve any user. Customers can retrieve only their own account. Password data is never returned.
+ *     tags:
+ *       - Users
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: MongoDB ObjectId of the user
+ *         schema:
+ *           type: string
+ *           pattern: '^[a-fA-F0-9]{24}$'
+ *           example: 507f1f77bcf86cd799439011
+ *     responses:
+ *       200:
+ *         description: User successfully retrieved
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 _id:
+ *                   type: string
+ *                 displayName:
+ *                   type: string
+ *                 username:
+ *                   type: string
+ *                 email:
+ *                   type: string
+ *                   format: email
+ *                 role:
+ *                   type: object
+ *                   properties:
+ *                     name:
+ *                       type: string
+ *                     description:
+ *                       type: string
+ *                 createdAt:
+ *                   type: string
+ *                   format: date-time
+ *       400:
+ *         description: Invalid user ID
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: The authenticated customer cannot access this user
+ *       404:
+ *         description: User not found
+ *       500:
+ *         description: Failed to fetch user
+ */
+router.get('/api/users/:id', requireApiLogin(), getUserById);
+
+/**
+ * @openapi
+ * /api/users/{id}:
+ *   put:
+ *     summary: Update a user account
+ *     description: >
+ *       Administrators can update any account. Customers can update only
+ *       their own account. Only administrators can change a user's role.
+ *       Passwords are hashed before storage and password data is never returned.
+ *     tags:
+ *       - Users
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: MongoDB ObjectId of the user
+ *         schema:
+ *           type: string
+ *           example: 65a123456789abcdef123456
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             minProperties: 1
+ *             properties:
+ *               displayName:
+ *                 type: string
+ *                 minLength: 1
+ *                 maxLength: 100
+ *               username:
+ *                 type: string
+ *                 minLength: 3
+ *                 maxLength: 30
+ *                 pattern: '^[a-z0-9_]+$'
+ *               email:
+ *                 type: string
+ *                 format: email
+ *                 maxLength: 254
+ *               password:
+ *                 type: string
+ *                 minLength: 8
+ *                 maxLength: 72
+ *                 description: Maximum 72 UTF-8 bytes.
+ *               role:
+ *                 type: string
+ *                 enum: [customer, admin]
+ *                 description: Administrators only.
+ *             additionalProperties: false
+ *     responses:
+ *       200:
+ *         description: User updated successfully
+ *       400:
+ *         description: Invalid user ID or user data
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: User is not allowed to update this account
+ *       404:
+ *         description: User not found
+ *       409:
+ *         description: Email or username already exists
+ *       500:
+ *         description: Failed to update user
+ *   delete:
+ *     summary: Delete a user account (administrators only)
+ *     tags:
+ *       - Users
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: MongoDB ObjectId of the user
+ *         schema:
+ *           type: string
+ *           example: 65a123456789abcdef123456
+ *     responses:
+ *       204:
+ *         description: User deleted successfully
+ *       400:
+ *         description: Invalid user ID
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Administrator role required
+ *       404:
+ *         description: User not found
+ *       500:
+ *         description: Failed to delete user
+ */
+router.put('/api/users/:id', requireApiLogin(), updateUser);
+router.delete('/api/users/:id', requireApiRole("admin"), deleteUser);
+
 // The comment block below is YAML. Keep the indentation exactly as shown, because
 // a wrong indent can silently drop a route from the documentation.
 /**
@@ -246,6 +411,73 @@ router.get('/api/trains', getAllTrains);
  *         imageUrl:
  *           type: string
  *           example: /images/routes/alpine-panorama.png
+ */
+
+/**
+ * @openapi
+ * components:
+ *   schemas:
+ *     TripInput:
+ *       type: object
+ *       description: >
+ *         The fields of a trip that a client may send. The same rules apply to every
+ *         field on create and update. Unknown fields are rejected.
+ *       properties:
+ *         id:
+ *           type: string
+ *           description: Lowercase letters, numbers and single hyphens (1 to 60 characters)
+ *           example: lakeside-limited
+ *         name:
+ *           type: string
+ *           maxLength: 100
+ *           example: Lakeside Limited
+ *         description:
+ *           type: string
+ *           maxLength: 1000
+ *           example: A slow ride along the lake with mountain views.
+ *         region:
+ *           type: string
+ *           enum: [central, hokkaido, kansai, northern]
+ *         startStation:
+ *           type: string
+ *           maxLength: 50
+ *           example: nagoya
+ *         endStation:
+ *           type: string
+ *           maxLength: 50
+ *           example: toyama
+ *         duration:
+ *           type: string
+ *           maxLength: 50
+ *           example: 3 hours
+ *         distance:
+ *           type: number
+ *           exclusiveMinimum: true
+ *           minimum: 0
+ *           description: Distance in kilometers
+ *           example: 95
+ *         highlights:
+ *           type: array
+ *           maxItems: 10
+ *           items:
+ *             type: string
+ *             maxLength: 100
+ *         bestSeason:
+ *           type: string
+ *           enum: [spring, summer, autumn, winter]
+ *         operatingMonths:
+ *           type: array
+ *           maxItems: 12
+ *           description: Month numbers, 1 (January) to 12 (December), without repeats
+ *           items:
+ *             type: integer
+ *             minimum: 1
+ *             maximum: 12
+ *         imageUrl:
+ *           type: string
+ *           maxLength: 200
+ *           description: A site path (starting with /) or an http(s) address
+ *           example: /images/routes/lakeside-limited.png
  */
 
 /**
@@ -382,61 +614,52 @@ router.get('/api/trips', getAllTrips);
  */
 router.get('/api/trips/:id', getTripById);
 
+
 /**
  * @openapi
- * /api/bookings:
- *   get:
- *     summary: Get all bookings
+ * /api/trips:
+ *   post:
+ *     summary: Create a trip (administrators only)
+ *     description: >
+ *       Creates a trip. `id`, `name`, `description`, `region`, `startStation`,
+ *       `endStation`, `duration`, `distance` and `bestSeason` are required.
+ *       `highlights`, `operatingMonths` and `imageUrl` are optional. The response
+ *       has a `Location` header with the new trip's URL.
  *     tags:
- *       - Bookings
+ *       - Trips
  *     security:
  *       - cookieAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             allOf:
+ *               - $ref: '#/components/schemas/TripInput'
+ *               - type: object
+ *                 required:
+ *                   - id
+ *                   - name
+ *                   - description
+ *                   - region
+ *                   - startStation
+ *                   - endStation
+ *                   - duration
+ *                   - distance
+ *                   - bestSeason
  *     responses:
- *       200:
- *         description: A JSON array of bookings
+ *       201:
+ *         description: The trip was created
  *         content:
  *           application/json:
  *             schema:
- *               type: array
- *               items:
- *                 type: object
- *                 properties:
- *                   id:
- *                     type: string
- *                     example: JRABC12345
- *                   scheduleId:
- *                     type: number
- *                   tripId:
- *                     type: string
- *                   ticketClass:
- *                     type: string
- *                   selectedDay:
- *                     type: string
- *                   passengers:
- *                     type: array
- *                     items:
- *                       type: object
- *                       properties:
- *                         firstName:
- *                           type: string
- *                         lastName:
- *                           type: string
- *                         email:
- *                           type: string
- *                         phone:
- *                           type: string
- *                   createdAt:
- *                     type: string
- *                     format: date-time
- *                   updatedAt:
- *                     type: string
- *                     format: date-time
- *       500:
- *         description: Unexpected server error
+ *               $ref: '#/components/schemas/Trip'
+ *       400:
+ *         description: A field is missing or not valid (the response names the field)
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Error'
+ *               $ref: '#/components/schemas/ValidationError'
  *       401:
  *         description: Authentication required
  *         content:
@@ -444,13 +667,449 @@ router.get('/api/trips/:id', getTripById);
  *             schema:
  *               $ref: '#/components/schemas/Error'
  *       403:
- *         description: Access to the requested bookings is forbidden
+ *         description: The signed-in user is not an administrator
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       409:
+ *         description: A trip with this id already exists
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ValidationError'
+ *       500:
+ *         description: Unexpected server error
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
+router.post('/api/trips', requireApiRole('admin'), createTrip);
+
+/**
+ * @openapi
+ * /api/trips/{id}:
+ *   put:
+ *     summary: Update a trip (administrators only)
+ *     description: >
+ *       Changes the fields that are sent and leaves the others as they are, so send
+ *       only what should change. At least one field is required. The body may repeat
+ *       the trip's `id`, but the id cannot be changed.
+ *     tags:
+ *       - Trips
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: The trip's string ID
+ *         schema:
+ *           type: string
+ *           example: alpine-panorama
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/TripInput'
+ *     responses:
+ *       200:
+ *         description: The updated trip
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Trip'
+ *       400:
+ *         description: A field is not valid, the id was changed, or no fields were sent
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ValidationError'
+ *       401:
+ *         description: Authentication required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       403:
+ *         description: The signed-in user is not an administrator
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: No trip with that ID
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       500:
+ *         description: Unexpected server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.put('/api/trips/:id', requireApiRole('admin'), updateTripById);
+
+/**
+ * @openapi
+ * /api/trips/{id}:
+ *   delete:
+ *     summary: Delete a trip (administrators only)
+ *     description: >
+ *       Deletes a trip that no schedule or booking uses. A trip that is still used
+ *       is not deleted and returns 409 with the number of schedules and bookings.
+ *     tags:
+ *       - Trips
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: The trip's string ID
+ *         schema:
+ *           type: string
+ *           example: lakeside-limited
+ *     responses:
+ *       204:
+ *         description: The trip was deleted
+ *       401:
+ *         description: Authentication required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       403:
+ *         description: The signed-in user is not an administrator
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: No trip with that ID
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       409:
+ *         description: Schedules or bookings still use this trip
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 error:
+ *                   type: string
+ *                   example: Trip cannot be deleted while schedules or bookings use it
+ *                 schedules:
+ *                   type: integer
+ *                   example: 4
+ *                 bookings:
+ *                   type: integer
+ *                   example: 0
+ *       500:
+ *         description: Unexpected server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.delete('/api/trips/:id', requireApiRole('admin'), deleteTripById);
+
+
+/**
+ * @openapi
+ * /api/bookings:
+ *   get:
+ *     summary: Get paginated and filtered bookings
+ *     description: >
+ *       Administrators can access all bookings.
+ *       Customers can only access bookings containing their email.
+ *       Bookings are sorted newest first by default so recent
+ *       reservations appear first. Booking ID is used as a
+ *       stable sorting tiebreaker.
+ *       Optional ticket class and booking creation date filters
+ *       can be combined with pagination and sorting.
+ *       Date boundaries are inclusive and use UTC.
+ *       Pagination totals count only authorized bookings
+ *       that match all applied filters.
+ *       Omitting a filter applies no restriction for that field.
+ *     tags:
+ *       - Bookings
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         required: false
+ *         description: Page number, starting at 1
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         description: Number of bookings per page
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 50
+ *           default: 10
+ *       - in: query
+ *         name: sort
+ *         required: false
+ *         description: Field used to sort bookings
+ *         schema:
+ *           type: string
+ *           enum: [createdAt, ticketClass, selectedDay, id]
+ *           default: createdAt
+ *       - in: query
+ *         name: order
+ *         required: false
+ *         description: Sorting direction
+ *         schema:
+ *           type: string
+ *           enum: [asc, desc]
+ *           default: desc
+ *       - in: query
+ *         name: ticketClass
+ *         required: false
+ *         description: >
+ *           Filter bookings by ticket class.
+ *           Omit this parameter to include all ticket classes.
+ *         schema:
+ *           type: string
+ *           enum: [standard, premium, first]
+ *           example: first
+ *       - in: query
+ *         name: createdAfter
+ *         required: false
+ *         description: >
+ *           Include bookings created on or after this date.
+ *           Must be a valid calendar date in YYYY-MM-DD format.
+ *           The entire starting day is included using UTC.
+ *           Omit this parameter for no lower date boundary.
+ *         schema:
+ *           type: string
+ *           format: date
+ *           example: '2026-11-28'
+ *       - in: query
+ *         name: createdBefore
+ *         required: false
+ *         description: >
+ *           Include bookings created on or before this date.
+ *           Must be a valid calendar date in YYYY-MM-DD format.
+ *           The entire ending day is included using UTC.
+ *           Must not be earlier than createdAfter when both are provided.
+ *           Omit this parameter for no upper date boundary.
+ *         schema:
+ *           type: string
+ *           format: date
+ *           example: '2026-12-01'
+ *     responses:
+ *       200:
+ *         description: >
+ *           Paginated and filtered bookings with metadata and
+ *           applied query options. Pagination totals reflect
+ *           authorized bookings matching all active filters.
+ *           No matching bookings return an empty data array
+ *           with zero totalItems and totalPages.
+ *           Pages beyond the last page return an empty data array.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [data, pagination, query]
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: string
+ *                         example: JRABC12345
+ *                       scheduleId:
+ *                         type: number
+ *                         example: 1
+ *                       tripId:
+ *                         type: string
+ *                         example: alpine-panorama
+ *                       ticketClass:
+ *                         type: string
+ *                         enum: [standard, premium, first]
+ *                       selectedDay:
+ *                         type: string
+ *                         example: monday
+ *                       passengers:
+ *                         type: array
+ *                         items:
+ *                           type: object
+ *                           properties:
+ *                             firstName:
+ *                               type: string
+ *                             lastName:
+ *                               type: string
+ *                             email:
+ *                               type: string
+ *                               format: email
+ *                             phone:
+ *                               type: string
+ *                       createdAt:
+ *                         type: string
+ *                         format: date-time
+ *                       updatedAt:
+ *                         type: string
+ *                         format: date-time
+ *                 pagination:
+ *                   type: object
+ *                   properties:
+ *                     page:
+ *                       type: integer
+ *                       example: 1
+ *                     limit:
+ *                       type: integer
+ *                       example: 10
+ *                     totalItems:
+ *                       type: integer
+ *                       description: Total authorized bookings matching all applied filters
+ *                       example: 12
+ *                     totalPages:
+ *                       type: integer
+ *                       description: Total pages of matching bookings
+ *                       example: 2
+ *                     hasNextPage:
+ *                       type: boolean
+ *                       example: true
+ *                     hasPreviousPage:
+ *                       type: boolean
+ *                       example: false
+ *                 query:
+ *                   type: object
+ *                   required: [sort, order]
+ *                   description: Applied sorting options and any active filters
+ *                   properties:
+ *                     sort:
+ *                       type: string
+ *                       enum: [createdAt, ticketClass, selectedDay, id]
+ *                       example: createdAt
+ *                     order:
+ *                       type: string
+ *                       enum: [asc, desc]
+ *                       example: desc
+ *                     ticketClass:
+ *                       type: string
+ *                       enum: [standard, premium, first]
+ *                       description: Included only when a ticket class filter is applied
+ *                       example: first
+ *                     createdAfter:
+ *                       type: string
+ *                       format: date
+ *                       description: Included only when a starting date filter is applied
+ *                       example: '2026-11-28'
+ *                     createdBefore:
+ *                       type: string
+ *                       format: date
+ *                       description: Included only when an ending date filter is applied
+ *                       example: '2026-12-01'
+ *       400:
+ *         description: >
+ *           Invalid or repeated query parameter.
+ *           Includes invalid pagination, unsupported sorting options,
+ *           unknown ticket classes, incorrectly formatted dates,
+ *           impossible calendar dates, and inverted date ranges.
+ *           The response identifies the invalid parameter.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [error, field]
+ *               properties:
+ *                 error:
+ *                   type: string
+ *                   example: createdAfter must not be later than createdBefore
+ *                 field:
+ *                   type: string
+ *                   example: createdAfter
+ *       401:
+ *         description: Authentication required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             example:
+ *               error: Authentication required
+ *       500:
+ *         description: Unexpected server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             example:
+ *               error: Failed to fetch bookings
+ */
 router.get('/api/bookings', requireApiLogin(), getAllBookings);
+
+/**
+ * @swagger
+ * /api/bookings/{id}:
+ *   get:
+ *     summary: Retrieve a single booking
+ *     description: Administrators can retrieve any booking. Customers can only retrieve bookings associated with their passenger email.
+ *     tags: [Bookings]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Booking confirmation ID
+ *     responses:
+ *       200:
+ *         description: Booking retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 id:
+ *                   type: string
+ *                 scheduleId:
+ *                   type: integer
+ *                 tripId:
+ *                   type: string
+ *                 ticketClass:
+ *                   type: string
+ *                 selectedDay:
+ *                   type: string
+ *                 passengers:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       firstName:
+ *                         type: string
+ *                       lastName:
+ *                         type: string
+ *                       email:
+ *                         type: string
+ *                       phone:
+ *                         type: string
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Forbidden
+ *       404:
+ *         description: Booking not found
+ *       500:
+ *         description: Failed to fetch booking
+ */
+router.get('/api/bookings/:id', requireApiLogin(), getBookingById);
 
 /**
  * @openapi

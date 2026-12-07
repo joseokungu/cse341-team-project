@@ -1,24 +1,152 @@
 import {
-  getAllBookings as findAllBookings,
-  getBookingsByPassengerEmail,
+  getBookingsPage,
   createBooking,
   getBookingById as findBookingById,
   updateBooking,
   deleteBooking,
 } from "../models/bookings.js";
 
+import {
+  parsePagination,
+  buildSort,
+  buildPagination,
+  parseEnumValue,
+  parseDateValue,
+} from "../includes/query-params.js";
+
 import { getDb } from "../db/connect.js";
 import { generateConfirmationCode } from "../includes/helpers.js";
 
-// Retrieve all bookings and return them as JSON.
+
+ // Retrieve paginated and filtered bookings based on user permissions.
 export async function getAllBookings(req, res) {
   try {
-    const bookings =
-      req.user.role === "admin"
-        ? await findAllBookings()
-        : await getBookingsByPassengerEmail(req.user.email);
+    const result = parsePagination(req.query, {
+      allowedSortFields: [
+        "createdAt",
+        "ticketClass",
+        "selectedDay",
+        "id",
+      ],
+      defaultSort: "createdAt",
+      defaultOrder: "desc",
+      defaultLimit: 10,
+      maxLimit: 50,
+    });
 
-    return res.status(200).json(bookings);
+    if (!result.ok) {
+      return res.status(400).json(result.body);
+    }
+
+    const { page, limit, skip, sort, order } = result.value;
+
+    // Validate ticket class.
+    const ticketClassResult = parseEnumValue(
+      req.query.ticketClass,
+      ["standard", "premium", "first"],
+      "ticketClass"
+    );
+
+    if (!ticketClassResult.ok) {
+      return res.status(400).json(ticketClassResult.body);
+    }
+
+    // Validate the starting date.
+    const createdAfterResult = parseDateValue(
+      req.query.createdAfter,
+      "createdAfter"
+    );
+
+    if (!createdAfterResult.ok) {
+      return res.status(400).json(createdAfterResult.body);
+    }
+
+    // Validate the ending date.
+    const createdBeforeResult = parseDateValue(
+      req.query.createdBefore,
+      "createdBefore"
+    );
+
+    if (!createdBeforeResult.ok) {
+      return res.status(400).json(createdBeforeResult.body);
+    }
+
+    const ticketClass = ticketClassResult.value;
+    const createdAfter = createdAfterResult.value;
+    const createdBefore = createdBeforeResult.value;
+
+    // Reject inverted date ranges.
+    if (
+      createdAfter &&
+      createdBefore &&
+      createdAfter > createdBefore
+    ) {
+      return res.status(400).json({
+        error: "createdAfter must not be later than createdBefore",
+        field: "createdAfter",
+      });
+    }
+
+    const filters = [];
+    const appliedQuery = { sort, order };
+
+    // Preserve existing role-based permissions.
+    if (req.user.role !== "admin") {
+      filters.push({
+        "passengers.email": req.user.email.toLowerCase(),
+      });
+    }
+
+    // Apply ticket class filtering.
+    if (ticketClass !== undefined) {
+      filters.push({ ticketClass });
+      appliedQuery.ticketClass = ticketClass;
+    }
+
+    // Apply inclusive UTC date filtering.
+    if (createdAfter || createdBefore) {
+      const dateFilter = {};
+
+      if (createdAfter) {
+        dateFilter.$gte = createdAfter;
+        appliedQuery.createdAfter =
+          createdAfter.toISOString().slice(0, 10);
+      }
+
+      if (createdBefore) {
+        const nextDay = new Date(createdBefore);
+        nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+
+        dateFilter.$lt = nextDay;
+        appliedQuery.createdBefore =
+          createdBefore.toISOString().slice(0, 10);
+      }
+
+      filters.push({ createdAt: dateFilter });
+    }
+
+    // Combine all filters with the permission restrictions.
+    const filter = filters.length > 0
+      ? { $and: filters }
+      : {};
+
+    const sortOptions = buildSort(sort, order, "id");
+
+    const { data, totalItems } = await getBookingsPage(filter, {
+      skip,
+      limit,
+      sort: sortOptions,
+    });
+
+    return res.status(200).json({
+      data,
+      pagination: buildPagination({
+        page,
+        limit,
+        totalItems,
+      }),
+      query: appliedQuery,
+    });
   } catch (error) {
     console.error("Error fetching bookings:", error);
 
@@ -28,6 +156,41 @@ export async function getAllBookings(req, res) {
   }
 }
 
+// Retrieve a single booking after checking the user's permissions.
+export async function getBookingById(req, res) {
+  try {
+    const { id } = req.params;
+    const booking = await findBookingById(id);
+
+    if (!booking) {
+      return res.status(404).json({
+        error: "Booking not found",
+      });
+    }
+
+    const isAdmin = req.user.role === "admin";
+    const userEmail = req.user.email?.toLowerCase();
+
+    const isPassenger = booking.passengers.some(
+      (passenger) =>
+        passenger.email?.toLowerCase() === userEmail
+    );
+
+    if (!isAdmin && !isPassenger) {
+      return res.status(403).json({
+        error: "Forbidden",
+      });
+    }
+
+    return res.status(200).json(booking);
+  } catch (error) {
+    console.error("Error fetching booking:", error);
+
+    return res.status(500).json({
+      error: "Failed to fetch booking",
+    });
+  }
+}
 
 // Update a booking after checking the user's permissions.
 export async function updateBookingById(req, res) {

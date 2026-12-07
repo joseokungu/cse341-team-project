@@ -110,11 +110,29 @@ export async function findOtherUser({ email, username }, excludedId) {
   return user.findOne({ $or: matches, _id: { $ne: excludedId } }).lean();
 }
 
+// In src/models/users.js:
+
 export async function updateUserById(id, changes) {
+  const updates = { ...changes };
+
+  if (updates.password !== undefined) {
+    updates.passwordHash = await bcrypt.hash(updates.password, HASH_COST);
+    delete updates.password;
+  }
+
+  // Convert role name string ("admin" / "customer") to Role ObjectId
+  if (typeof updates.role === "string") {
+    const roleDoc = await getRoleByName(updates.role);
+    if (!roleDoc) {
+      throw new Error(`Role "${updates.role}" does not exist.`);
+    }
+    updates.role = roleDoc._id;
+  }
+
   const updated = await user
     .findByIdAndUpdate(
       id,
-      { $set: changes },
+      { $set: updates },
       { returnDocument: "after", runValidators: true }
     )
     .populate("role")
@@ -123,17 +141,6 @@ export async function updateUserById(id, changes) {
   return updated ? toPublicUser(updated) : null;
 }
 
-export async function deleteUserById(id) {
-  const deleted = await user.findByIdAndDelete(id).populate("role").lean();
-
-  return deleted ? toPublicUser(deleted) : null;
-}
-
-export async function countAdmins() {
-  const adminRole = await getRoleByName("admin");
-
-  return adminRole ? user.countDocuments({ role: adminRole._id }) : 0;
-}
 
 // Retrieve users matching the supplied filter.
 // Password hashes are explicitly excluded from returned records.
@@ -161,4 +168,37 @@ export async function getUsersPage({ filter = {}, sort, skip, limit }) {
   ]);
 
   return { items, totalItems };
+}
+
+// Retrieve one user by ID without exposing password data.
+export async function getUserById(id) {
+  return user
+    .findById(id)
+    .select("-passwordHash")
+    .populate("role", "name description")
+    .lean();
+}
+
+// Update a user by ID (returns raw document shape). Passwords are hashed before storing.
+export async function updateRawUserById(id, fields) {
+  const updates = { ...fields };
+
+  if (updates.password !== undefined) {
+    updates.passwordHash = await bcrypt.hash(updates.password, HASH_COST);
+    delete updates.password;
+  }
+
+  return user
+    .findByIdAndUpdate(id, updates, {
+      new: true,
+      runValidators: true,
+    })
+    .select("-passwordHash")
+    .populate("role", "name description")
+    .lean();
+}
+
+// Delete a user by ID (returns raw document shape).
+export async function deleteRawUserById(id) {
+  return user.findByIdAndDelete(id).select("-passwordHash").lean();
 }
