@@ -156,7 +156,41 @@ export async function getAllBookings(req, res) {
   }
 }
 
+// Retrieve a single booking after checking the user's permissions.
+export async function getBookingById(req, res) {
+  try {
+    const { id } = req.params;
+    const booking = await findBookingById(id);
 
+    if (!booking) {
+      return res.status(404).json({
+        error: "Booking not found",
+      });
+    }
+
+    const isAdmin = req.user.role === "admin";
+    const userEmail = req.user.email?.toLowerCase();
+
+    const isPassenger = booking.passengers.some(
+      (passenger) =>
+        passenger.email?.toLowerCase() === userEmail
+    );
+
+    if (!isAdmin && !isPassenger) {
+      return res.status(403).json({
+        error: "Forbidden",
+      });
+    }
+
+    return res.status(200).json(booking);
+  } catch (error) {
+    console.error("Error fetching booking:", error);
+
+    return res.status(500).json({
+      error: "Failed to fetch booking",
+    });
+  }
+}
 
 // Update a booking after checking the user's permissions.
 export async function updateBookingById(req, res) {
