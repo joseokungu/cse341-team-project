@@ -1,0 +1,18 @@
+  test('the page has a row template and an edit-form template, and no server-rendered form', async () => {
+    const { agent } = await signedInAs('customer');
+    const response = await agent.get('/user-admin');
+
+    expect(response.text).toContain('id="user-row-template"');
+    expect(response.text).toContain('id="user-edit-template"');
+    expect(response.text).not.toContain('id="user-edit-form"');
+  });
+
+  test('only an admin gets a role field in the edit-form template', async () => {
+    const customer = await signedInAs('customer');
+    const customerPage = await customer.agent.get('/user-admin');
+    expect(customerPage.text).not.toContain('name="role"');
+
+    const admin = await signedInAs('admin');
+    const adminPage = await admin.agent.get('/user-admin');
+    expect(adminPage.text).toContain('name="role"');
+  });

@@ -51,9 +51,13 @@ app.use((req, res, next) => {
 // Render the appropriate error page.
 app.use((err, req, res, next) => {
     const status = err.status || 500;
-    const template = status === 404 ? '404' : '500';
+    const pages = {
+        403: { template: '403', title: 'Access Denied' },
+        404: { template: '404', title: 'Page Not Found' }
+    };
+    const { template, title } = pages[status] || { template: '500', title: 'Server Error' };
     const context = {
-        title: status === 404 ? 'Page Not Found' : 'Server Error',
+        title,
         error: err.message,
         stack: err.stack
     };

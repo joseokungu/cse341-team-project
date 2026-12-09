@@ -5,12 +5,12 @@
 
     <h2>Welcome, <%= typeof user !== 'undefined' && user ? user.name : 'Guest' %>!</h2>
 
-    <h2>My Bookings</h2>
+    <h2>Recent Bookings</h2>
 
     <p id="dashboard-bookings-loading">Loading bookings...</p>
 
     <p id="dashboard-bookings-empty" hidden>
-        You have no bookings yet.
+        You have no bookings yet. <a href="/trips">Browse trips</a> to plan your next journey.
     </p>
 
     <p id="dashboard-bookings-error" hidden>
@@ -30,7 +30,7 @@
 
     <h2>Management</h2>
     <a href="/bookings-admin">Manage Bookings</a>
-    <a href="/users-admin">Manage Users</a>
+    <a href="/user-admin">Manage Account</a>
 </section>
 
 <%- include('partials/footer') %>

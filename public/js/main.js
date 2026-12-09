@@ -269,11 +269,69 @@ const hookTrainsCatalog = async () => {
     }
 };
 
+const hookDashboard = async () => {
+    const loadingEl = document.getElementById('dashboard-bookings-loading');
+    const emptyEl = document.getElementById('dashboard-bookings-empty');
+    const errorEl = document.getElementById('dashboard-bookings-error');
+    const listEl = document.getElementById('dashboard-bookings-list');
+    const templateEl = document.getElementById('dashboard-booking-template');
+
+    if (!loadingEl || !emptyEl || !errorEl || !listEl || !templateEl) {
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/bookings?limit=5');
+        if (response.status === 401) {
+            window.location.href = '/login';
+            return;
+        }
+        if (!response.ok) {
+            throw new Error(`Failed to load dashboard bookings (${response.status})`);
+        }
+
+        const result = await response.json();
+        if (!Array.isArray(result.data)) {
+            throw new Error('Invalid dashboard bookings response');
+        }
+
+        if (result.data.length === 0) {
+            emptyEl.hidden = false;
+            return;
+        }
+
+        const fragment = document.createDocumentFragment();
+        result.data.forEach((booking) => {
+            const card = templateEl.content.cloneNode(true);
+            const field = (name) => card.querySelector(`[data-field="${name}"]`);
+            const displayLabel = (value) =>
+                typeof value === 'string' && value.length > 0
+                    ? value.charAt(0).toUpperCase() + value.slice(1)
+                    : 'Not specified';
+
+            field('reference').textContent = booking.id ?? 'Booking';
+            field('trip').textContent = booking.tripId ?? 'Not specified';
+            field('day').textContent = displayLabel(booking.selectedDay);
+            field('ticket-class').textContent = displayLabel(booking.ticketClass);
+            fragment.appendChild(card);
+        });
+
+        listEl.replaceChildren(fragment);
+    } catch (error) {
+        console.error('Error loading dashboard bookings:', error);
+        errorEl.hidden = false;
+    } finally {
+        loadingEl.hidden = true;
+    }
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     hookTripsCatalog();
     hookTrainsCatalog();
     hookBookingsCatalog();
     hookSchedulesCatalog();
+    hookDashboard();
+    hookUserAdmin();
     hookUsersCatalog();
 });
 
@@ -912,6 +970,155 @@ const hookSchedulesCatalog = () => {
     loadSchedules();
 };
 
+const hookUserAdmin = () => {
+    const root = document.getElementById('user-admin');
+    if (!root) {
+        return;
+    }
+
+    const currentUserId = root.dataset.currentUserId;
+    const tableEl = document.getElementById('user-table');
+    const tableBody = document.getElementById('user-table-body');
+    const rowTemplate = document.getElementById('user-row-template');
+    const loadingEl = document.getElementById('user-admin-loading');
+    const statusEl = document.getElementById('user-admin-status');
+
+    let users = [];
+
+    const showStatus = (message, isError = false) => {
+        statusEl.textContent = message;
+        statusEl.classList.toggle('user-admin-error', isError);
+        statusEl.hidden = message === '';
+    };
+
+    const callApi = async (url, options = {}) => {
+        const response = await fetch(url, {
+            ...options,
+            headers: { 'Content-Type': 'application/json' }
+        });
+
+        if (response.status === 401) {
+            window.location.href = '/login';
+            return { ok: false, status: 401, data: null };
+        }
+
+        const data = response.status === 204 ? null : await response.json();
+
+        return { ok: response.ok, status: response.status, data };
+    };
+
+    const renderUsers = () => {
+        const fragment = document.createDocumentFragment();
+
+        users.forEach((user) => {
+            const row = rowTemplate.content.cloneNode(true);
+            const field = (name) => row.querySelector(`[data-field="${name}"]`);
+
+            row.querySelector('tr').dataset.userId = user.id;
+            field('name').textContent = user.id === currentUserId
+                ? `${user.displayName} (you)`
+                : user.displayName;
+            field('username').textContent = user.username;
+            field('email').textContent = user.email;
+            field('role').textContent = user.role;
+            field('created').textContent = user.createdAt
+                ? new Date(user.createdAt).toLocaleDateString()
+                : '';
+
+            fragment.appendChild(row);
+        });
+
+        tableBody.replaceChildren(fragment);
+        tableEl.hidden = users.length === 0;
+    };
+
+    const loadUsers = async () => {
+        try {
+            const result = await callApi('/api/users?limit=50');
+            if (result.status === 401) {
+                return;
+            }
+            if (!result.ok || !Array.isArray(result.data?.data)) {
+                throw new Error(`Failed to load users (${result.status})`);
+            }
+
+            const allUsers = [...result.data.data];
+            for (let page = 2; page <= result.data.pagination.totalPages; page += 1) {
+                const next = await callApi(`/api/users?limit=50&page=${page}`);
+                if (!next.ok || !Array.isArray(next.data?.data)) {
+                    throw new Error(`Failed to load users (${next.status})`);
+                }
+                allUsers.push(...next.data.data);
+            }
+
+            users = allUsers.map((user) => ({
+                ...user,
+                id: user.id ?? user._id,
+                role: user.role?.name ?? user.role
+            }));
+            renderUsers();
+            showStatus(users.length === 0 ? 'There are no users to show.' : '');
+        } catch (error) {
+            showStatus('Unable to load users right now. Please try again in a moment.', true);
+        } finally {
+            loadingEl.hidden = true;
+        }
+    };
+
+    const deleteUser = async (user) => {
+        const isSelf = user.id === currentUserId;
+        const question = isSelf
+            ? 'Delete your own account? You will be signed out. This cannot be undone.'
+            : `Delete ${user.displayName}? This cannot be undone.`;
+
+        if (!window.confirm(question)) {
+            return;
+        }
+
+        try {
+            const result = await callApi(`/api/users/${encodeURIComponent(user.id)}`, {
+                method: 'DELETE'
+            });
+            if (result.status === 401) {
+                return;
+            }
+            if (!result.ok) {
+                showStatus(result.data?.error || 'Unable to delete that user.', true);
+            } else if (isSelf) {
+                window.location.href = '/';
+                return;
+            } else {
+                showStatus(`Deleted ${user.displayName}.`);
+            }
+        } catch (error) {
+            showStatus('Unable to delete that user right now.', true);
+        }
+
+        await loadUsers();
+    };
+
+    tableBody.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-action]');
+        const row = event.target.closest('tr');
+        if (!button || !row) {
+            return;
+        }
+
+        const selectedUser = users.find((candidate) => candidate.id === row.dataset.userId);
+        if (!selectedUser) {
+            return;
+        }
+
+        if (button.dataset.action !== 'delete') {
+            return;
+        }
+
+        showStatus('');
+        deleteUser(selectedUser);
+    });
+
+    loadUsers();
+};
 
 const hookUsersCatalog = async () => {
     const listEl = document.getElementById('users-list');

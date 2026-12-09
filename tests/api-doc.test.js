@@ -25,4 +25,15 @@ describe('API documentation', () => {
     expect(swaggerDocument.paths).toHaveProperty('/api/trips/{id}');
     expect(swaggerDocument.paths['/api/trips/{id}'].get.responses).toHaveProperty('404');
   });
+
+  test('documents the users API as requiring sign-in', () => {
+    expect(swaggerDocument.paths).toHaveProperty('/api/users');
+    expect(swaggerDocument.paths['/api/users']).toHaveProperty('get');
+    expect(swaggerDocument.paths).toHaveProperty('/api/users/{id}');
+    expect(swaggerDocument.paths['/api/users/{id}']).toHaveProperty('put');
+    expect(swaggerDocument.paths['/api/users/{id}']).toHaveProperty('delete');
+    expect(swaggerDocument.paths['/api/users/{id}'].put.responses).toHaveProperty('403');
+    expect(swaggerDocument.paths['/api/users/{id}'].delete.responses).toHaveProperty('409');
+    expect(swaggerDocument.paths['/api/users'].get.security).toEqual([{ cookieAuth: [] }]);
+  });
 });

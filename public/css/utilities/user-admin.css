@@ -1,0 +1,121 @@
+/* Styles for the user admin page and the admin dashboard. */
+.user-admin {
+    margin-block: var(--space-xl);
+
+    .user-admin-status {
+        margin-block: var(--space-md);
+        padding: var(--space-sm) var(--space-md);
+        border: 1px solid var(--clr-primary);
+        border-radius: var(--radius-md);
+        background: var(--clr-primary-pale);
+    }
+
+    .user-admin-error,
+    .user-admin-status.user-admin-error {
+        margin-block: var(--space-md);
+        padding: var(--space-sm) var(--space-md);
+        border: 1px solid #b00020;
+        border-radius: var(--radius-md);
+        background: #fdecea;
+        color: #b00020;
+    }
+
+    .user-admin-loading {
+        color: var(--clr-text-secondary);
+    }
+
+    /* Wide tables scroll inside this box instead of the whole page. */
+    .user-table-wrap {
+        overflow-x: auto;
+    }
+
+    .user-table {
+        width: 100%;
+        border-collapse: collapse;
+        background: var(--clr-surface);
+
+        th,
+        td {
+            padding: var(--space-sm);
+            border-bottom: 1px solid var(--clr-border);
+            text-align: left;
+            vertical-align: middle;
+        }
+
+        th {
+            background: var(--clr-surface-alt);
+        }
+    }
+
+    .user-actions {
+        display: flex;
+        gap: var(--space-xs);
+    }
+
+    button {
+        padding: var(--space-xs) var(--space-md);
+        font: inherit;
+        cursor: pointer;
+    }
+
+    .user-delete {
+        border-color: #b00020;
+        color: #b00020;
+    }
+
+    .user-edit-form {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs);
+        max-width: 32rem;
+        margin-block: var(--space-xs);
+        padding: var(--space-lg);
+        border: 1px solid var(--clr-border);
+        border-radius: var(--radius-lg);
+        background: var(--clr-surface);
+
+        label {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-2xs, 0.25rem);
+            margin-top: var(--space-xs);
+            font-weight: bold;
+        }
+
+        input,
+        select {
+            padding: var(--space-xs);
+            font: inherit;
+            font-weight: normal;
+        }
+    }
+
+    .user-edit-actions {
+        display: flex;
+        gap: var(--space-sm);
+        margin-top: var(--space-md);
+    }
+}
+
+.admin-dashboard {
+    margin-block: var(--space-xl);
+
+    .admin-links {
+        display: grid;
+        gap: var(--space-md);
+        margin-top: var(--space-lg);
+        padding: 0;
+        list-style: none;
+
+        li {
+            padding: var(--space-lg);
+            border: 1px solid var(--clr-border);
+            border-radius: var(--radius-lg);
+            background: var(--clr-surface);
+        }
+
+        a {
+            font-weight: bold;
+        }
+    }
+}

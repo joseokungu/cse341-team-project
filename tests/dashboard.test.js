@@ -44,7 +44,7 @@ describe('User Dashboard and Navigation', () => {
 
     expect(response.status).toBe(200);
     expect(response.text).toContain('Welcome, Dashboard Customer!');
-    expect(response.text).toContain('My Bookings');
+    expect(response.text).toContain('Recent Bookings');
   });
 
   test('shows customer navigation when signed in', async () => {
@@ -62,7 +62,7 @@ describe('User Dashboard and Navigation', () => {
     expect(response.text).not.toContain('href="/login"');
   });
 
-  test('includes the required management links', async () => {
+  test('includes links for bookings and account management', async () => {
     const user = await createTestUser();
     const agent = request.agent(app);
 
@@ -72,7 +72,8 @@ describe('User Dashboard and Navigation', () => {
 
     expect(response.status).toBe(200);
     expect(response.text).toContain('href="/bookings-admin"');
-    expect(response.text).toContain('href="/users-admin"');
+    expect(response.text).toContain('href="/user-admin"');
+    expect(response.text).toContain('Manage Account');
   });
 
   test('redirects administrators to the admin dashboard', async () => {

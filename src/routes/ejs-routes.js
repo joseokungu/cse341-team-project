@@ -31,7 +31,7 @@ import {
   adminDashboardPage,
 } from '../controllers/dashboard.js';
 
-import { usersAdminPage } from '../controllers/users.js';
+import { userAdminPage} from '../controllers/users.js';
 
 const router = Router();
 
@@ -54,18 +54,12 @@ router.get('/trips/confirmation/:confirmationId', bookingConfirmationPage);
 
 router.get('/500', testErrorPage);
 
-router.get('/bookings-admin', requirePageLogin('admin'), bookingsAdminPage);
-router.get('/users-admin', requirePageRole('admin'), usersAdminPage);
+router.get('/bookings-admin', requirePageLogin(), bookingsAdminPage);
+router.get('/users-admin', requirePageRole('admin'), userAdminPage);
 router.get('/logout', logoutUser);
+router.get('/user-admin', requirePageLogin(), userAdminPage);
 
-// Temporary authentication guard for local integration testing.
-router.get('/dashboard', (req, res, next) => {
-  if (!req.user) {
-    return res.redirect('/login');
-  }
-
-  return next();
-}, dashboardPage);
+router.get('/dashboard', requirePageLogin(), dashboardPage);
 
 router.get(
   '/admin-dashboard',

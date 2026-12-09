@@ -1,0 +1,90 @@
+<%- include('./partials/header') %>
+
+<%# The user list is not rendered here. public/js/main.js loads it from /api/users. %>
+<section class="user-admin" id="user-admin"
+    data-current-user-id="<%= user.id %>"
+    data-current-role="<%= user.role %>">
+    <h1><%= title %></h1>
+
+    <% if (user.role === 'admin') { %>
+        <p>View, edit, and delete any user. <a href="/admin-dashboard">Back to the admin dashboard</a></p>
+    <% } else { %>
+        <p>View, edit, or delete your own account.</p>
+    <% } %>
+
+    <div class="user-admin-status" id="user-admin-status" role="status" aria-live="polite" hidden></div>
+    <p class="user-admin-loading" id="user-admin-loading">Loading users...</p>
+
+    <div class="user-table-wrap">
+        <table class="user-table" id="user-table" hidden>
+            <thead>
+                <tr>
+                    <th scope="col">Display name</th>
+                    <th scope="col">Username</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Created</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="user-table-body"></tbody>
+        </table>
+    </div>
+
+    <template id="user-row-template">
+        <tr>
+            <td data-field="name"></td>
+            <td data-field="username"></td>
+            <td data-field="email"></td>
+            <td data-field="role"></td>
+            <td data-field="created"></td>
+            <td class="user-actions">
+                <button type="button" data-action="edit">Edit</button>
+                <button type="button" data-action="delete" class="user-delete">Delete</button>
+            </td>
+        </tr>
+    </template>
+    <%# The edit form replaces a row while someone is editing it (public/js/main.js). %>
+    <template id="user-edit-template">
+        <tr class="user-edit-row">
+            <td colspan="6">
+                <form class="user-edit-form">
+                    <h2>Edit user</h2>
+
+                    <div class="user-admin-error" data-field="error" role="alert" hidden></div>
+
+                    <label>Display name
+                        <input name="displayName" type="text" maxlength="100" required>
+                    </label>
+
+                    <label>Username
+                        <input name="username" type="text" minlength="3" maxlength="30"
+                            pattern="[a-z0-9_]+" title="Lowercase letters, digits, and underscores" required>
+                    </label>
+
+                    <label>Email
+                        <input name="email" type="email" maxlength="254" required>
+                    </label>
+
+                    <% if (user.role === 'admin') { %>
+                        <label>Role
+                            <select name="role" required>
+                                <option value="customer">customer</option>
+                                <option value="admin">admin</option>
+                            </select>
+                        </label>
+                    <% } %>
+
+                    <div class="user-edit-actions">
+                        <button type="submit">Save changes</button>
+                        <button type="button" data-action="cancel">Cancel</button>
+                    </div>
+                </form>
+            </td>
+        </tr>
+    </template>
+</section>
+
+<script src="/js/user-admin-inline-edit.js"></script>
+
+<%- include('./partials/footer') %>

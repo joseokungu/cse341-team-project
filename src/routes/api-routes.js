@@ -283,7 +283,8 @@ router.get('/api/users/:id', requireApiLogin(), getUserById);
  *       500:
  *         description: Failed to update user
  *   delete:
- *     summary: Delete a user account (administrators only)
+ *     summary: Delete a user account
+ *     description: Users can delete their own account; administrators can delete any account.
  *     tags:
  *       - Users
  *     security:
@@ -304,14 +305,14 @@ router.get('/api/users/:id', requireApiLogin(), getUserById);
  *       401:
  *         description: Authentication required
  *       403:
- *         description: Administrator role required
+ *         description: A non-administrator tried to delete another user's account
  *       404:
  *         description: User not found
  *       500:
  *         description: Failed to delete user
  */
 router.put('/api/users/:id', requireApiLogin(), updateUser);
-router.delete('/api/users/:id', requireApiRole("admin"), deleteUser);
+router.delete('/api/users/:id', requireApiLogin(), deleteUser);
 
 // The comment block below is YAML. Keep the indentation exactly as shown, because
 // a wrong indent can silently drop a route from the documentation.
@@ -1289,5 +1290,174 @@ router.get('/api/trips/:id/schedules', (req, res) => {
   return getSchedulesForTrip(req, res);
 });
 
+/**
+ * @openapi
+ * components:
+ *   securitySchemes:
+ *     cookieAuth:
+ *       type: apiKey
+ *       in: cookie
+ *       name: connect.sid
+ *       description: Session cookie set when signed in.
+ *   schemas:
+ *     User:
+ *       type: object
+ *       properties:
+ *         id:
+ *           type: string
+ *         displayName:
+ *           type: string
+ *         username:
+ *           type: string
+ *         email:
+ *           type: string
+ *         role:
+ *           type: string
+ *           enum: [customer, admin]
+ *         createdAt:
+ *           type: string
+ *           format: date-time
+ *         updatedAt:
+ *           type: string
+ *           format: date-time
+ *     UserUpdate:
+ *       type: object
+ *       description: Send one or more editable fields. Only an admin may send role; a password is always ignored.
+ *       properties:
+ *         displayName:
+ *           type: string
+ *           minLength: 1
+ *           maxLength: 100
+ *         username:
+ *           type: string
+ *           description: 3 to 30 lowercase letters, digits, or underscores
+ *         email:
+ *           type: string
+ *         role:
+ *           type: string
+ *           enum: [customer, admin]
+ *           description: Admins only
+ */
+
+/**
+ * @openapi
+ * /api/users/{id}:
+ *   put:
+ *     summary: Update a user
+ *     description: Users can update themselves; admins can update any user and can also change roles. Roles sent by non-admins are ignored. The last admin cannot be demoted.
+ *     tags:
+ *       - Users
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/UserUpdate'
+ *     responses:
+ *       200:
+ *         description: Updated user
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/User'
+ *       400:
+ *         description: Invalid id or field values
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Not signed in
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       403:
+ *         description: A non-admin tried to update another user's account
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: User not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       409:
+ *         description: Email or username already in use, or the last admin cannot be demoted
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       500:
+ *         description: Unexpected server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *   delete:
+ *     summary: Delete a user
+ *     description: Users can delete themselves; admins can delete any user. The last admin cannot be deleted.
+ *     tags:
+ *       - Users
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       204:
+ *         description: User deleted
+ *       400:
+ *         description: Invalid id
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Not signed in
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       403:
+ *         description: A non-admin tried to delete another user's account
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: User not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       409:
+ *         description: The last admin cannot be deleted
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       500:
+ *         description: Unexpected server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.put('/api/users/:id', requireApiLogin(), updateUser);
+router.delete('/api/users/:id', requireApiLogin(), deleteUser);
 
 export default router;

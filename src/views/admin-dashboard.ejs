@@ -1,16 +1,20 @@
-<%- include('partials/header') %>
+<%- include('./partials/header') %>
 
-<section class="content">
+<section class="admin-dashboard">
     <h1>Admin Dashboard</h1>
+    <p>Signed in as <%= user.name %>.</p>
 
-    <h2>Welcome, <%= typeof user !== 'undefined' && user ? user.name : 'Admin' %>!</h2>
-
-    <h2>Management</h2>
-
-    <ul>
-        <li><a href="/bookings-admin">Manage Bookings</a></li>
-        <li><a href="/users-admin">Manage Users</a></li>
+    <ul class="admin-links">
+        <li>
+            <a href="/user-admin">Edit user accounts</a>
+            <p>View, edit, and delete users.</p>
+        </li>
+        <li><a href="/users-admin">Browse users</a></li>
+        <li>
+            <a href="/bookings-admin">Bookings Admin</a>
+            <p>View all bookings.</p>
+        </li>
     </ul>
 </section>
 
-<%- include('partials/footer') %>
+<%- include('./partials/footer') %>
