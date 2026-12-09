@@ -202,3 +202,25 @@ export async function updateRawUserById(id, fields) {
 export async function deleteRawUserById(id) {
   return user.findByIdAndDelete(id).select("-passwordHash").lean();
 }
+
+// Delete a user by ID (returns public user shape).
+export async function deleteUserById(id) {
+  if (!isValidUserId(id)) {
+    return null;
+  }
+
+  const deleted = await user.findByIdAndDelete(id).populate("role").lean();
+  return deleted ? toPublicUser(deleted) : null;
+}
+
+// Count total users with the "admin" role.
+export async function countAdmins() {
+  const adminRole = await getRoleByName("admin");
+  if (!adminRole) {
+    return 0;
+  }
+
+  return user.countDocuments({ role: adminRole._id });
+}
+
+

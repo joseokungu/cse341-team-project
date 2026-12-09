@@ -283,7 +283,8 @@ router.get('/api/users/:id', requireApiLogin(), getUserById);
  *       500:
  *         description: Failed to update user
  *   delete:
- *     summary: Delete a user account (administrators only)
+ *     summary: Delete a user account
+ *     description: Users can delete their own account; administrators can delete any account.
  *     tags:
  *       - Users
  *     security:
@@ -304,14 +305,14 @@ router.get('/api/users/:id', requireApiLogin(), getUserById);
  *       401:
  *         description: Authentication required
  *       403:
- *         description: Administrator role required
+ *         description: A non-administrator tried to delete another user's account
  *       404:
  *         description: User not found
  *       500:
  *         description: Failed to delete user
  */
 router.put('/api/users/:id', requireApiLogin(), updateUser);
-router.delete('/api/users/:id', requireApiRole("admin"), deleteUser);
+router.delete('/api/users/:id', requireApiLogin(), deleteUser);
 
 // The comment block below is YAML. Keep the indentation exactly as shown, because
 // a wrong indent can silently drop a route from the documentation.

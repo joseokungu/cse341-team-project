@@ -242,3 +242,25 @@ describe("GET /api/users", () => {
   });
 });
 
+describe('DELETE /api/users/:id', () => {
+  test('allows a customer to delete their own account and ends their session', async () => {
+    const { user, agent } = await signedInAs('customer');
+
+    const response = await agent.delete(`/api/users/${idOf(user)}`);
+
+    expect(response.status).toBe(204);
+    expect(await users().countDocuments({ _id: user._id })).toBe(0);
+    expect((await agent.get('/api/users')).status).toBe(401);
+  });
+
+  test('forbids a customer from deleting another account', async () => {
+    const target = await createTestUser();
+    const { agent } = await signedInAs('customer');
+
+    const response = await agent.delete(`/api/users/${idOf(target)}`);
+
+    expect(response.status).toBe(403);
+    expect(await users().countDocuments({ _id: target._id })).toBe(1);
+  });
+});
+

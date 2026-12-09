@@ -269,11 +269,68 @@ const hookTrainsCatalog = async () => {
     }
 };
 
+const hookDashboard = async () => {
+    const loadingEl = document.getElementById('dashboard-bookings-loading');
+    const emptyEl = document.getElementById('dashboard-bookings-empty');
+    const errorEl = document.getElementById('dashboard-bookings-error');
+    const listEl = document.getElementById('dashboard-bookings-list');
+    const templateEl = document.getElementById('dashboard-booking-template');
+
+    if (!loadingEl || !emptyEl || !errorEl || !listEl || !templateEl) {
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/bookings?limit=5');
+        if (response.status === 401) {
+            window.location.href = '/login';
+            return;
+        }
+        if (!response.ok) {
+            throw new Error(`Failed to load dashboard bookings (${response.status})`);
+        }
+
+        const result = await response.json();
+        if (!Array.isArray(result.data)) {
+            throw new Error('Invalid dashboard bookings response');
+        }
+
+        if (result.data.length === 0) {
+            emptyEl.hidden = false;
+            return;
+        }
+
+        const fragment = document.createDocumentFragment();
+        result.data.forEach((booking) => {
+            const card = templateEl.content.cloneNode(true);
+            const field = (name) => card.querySelector(`[data-field="${name}"]`);
+            const displayLabel = (value) =>
+                typeof value === 'string' && value.length > 0
+                    ? value.charAt(0).toUpperCase() + value.slice(1)
+                    : 'Not specified';
+
+            field('reference').textContent = booking.id ?? 'Booking';
+            field('trip').textContent = booking.tripId ?? 'Not specified';
+            field('day').textContent = displayLabel(booking.selectedDay);
+            field('ticket-class').textContent = displayLabel(booking.ticketClass);
+            fragment.appendChild(card);
+        });
+
+        listEl.replaceChildren(fragment);
+    } catch (error) {
+        console.error('Error loading dashboard bookings:', error);
+        errorEl.hidden = false;
+    } finally {
+        loadingEl.hidden = true;
+    }
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     hookTripsCatalog();
     hookTrainsCatalog();
     hookBookingsCatalog();
     hookSchedulesCatalog();
+    hookDashboard();
     hookUserAdmin();
     hookUsersCatalog();
 });
@@ -920,29 +977,18 @@ const hookUserAdmin = () => {
     }
 
     const currentUserId = root.dataset.currentUserId;
-    const currentRole = root.dataset.currentRole;
     const tableEl = document.getElementById('user-table');
     const tableBody = document.getElementById('user-table-body');
     const rowTemplate = document.getElementById('user-row-template');
     const loadingEl = document.getElementById('user-admin-loading');
     const statusEl = document.getElementById('user-admin-status');
-    const form = document.getElementById('user-edit-form');
-    const formError = document.getElementById('user-edit-error');
-    const cancelButton = document.getElementById('user-edit-cancel');
 
     let users = [];
-    let editingId = null;
 
     const showStatus = (message, isError = false) => {
         statusEl.textContent = message;
         statusEl.classList.toggle('user-admin-error', isError);
         statusEl.hidden = message === '';
-    };
-
-    const closeForm = () => {
-        editingId = null;
-        formError.hidden = true;
-        form.hidden = true;
     };
 
     const callApi = async (url, options = {}) => {
@@ -1019,19 +1065,6 @@ const hookUserAdmin = () => {
         }
     };
 
-    const openForm = (user) => {
-        editingId = user.id;
-        form.elements.displayName.value = user.displayName;
-        form.elements.username.value = user.username;
-        form.elements.email.value = user.email;
-        if (form.elements.role) {
-            form.elements.role.value = user.role;
-        }
-        formError.hidden = true;
-        form.hidden = false;
-        form.elements.displayName.focus();
-    };
-
     const deleteUser = async (user) => {
         const isSelf = user.id === currentUserId;
         const question = isSelf
@@ -1055,9 +1088,6 @@ const hookUserAdmin = () => {
                 window.location.href = '/';
                 return;
             } else {
-                if (editingId === user.id) {
-                    closeForm();
-                }
                 showStatus(`Deleted ${user.displayName}.`);
             }
         } catch (error) {
@@ -1079,61 +1109,15 @@ const hookUserAdmin = () => {
             return;
         }
 
+        if (button.dataset.action !== 'delete') {
+            return;
+        }
+
         showStatus('');
-        if (button.dataset.action === 'edit') {
-            openForm(selectedUser);
-        } else if (button.dataset.action === 'delete') {
-            deleteUser(selectedUser);
-        }
+        deleteUser(selectedUser);
     });
 
-    form.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        formError.hidden = true;
-
-        const changes = {
-            displayName: form.elements.displayName.value,
-            username: form.elements.username.value,
-            email: form.elements.email.value
-        };
-        if (form.elements.role) {
-            changes.role = form.elements.role.value;
-        }
-        const body = JSON.stringify(changes);
-
-        try {
-            const result = await callApi(`/api/users/${encodeURIComponent(editingId)}`, {
-                method: 'PUT',
-                body
-            });
-            if (result.status === 401) {
-                return;
-            }
-            if (result.ok) {
-                if (editingId === currentUserId && result.data.role !== currentRole) {
-                    window.location.reload();
-                    return;
-                }
-                closeForm();
-                showStatus(`Updated ${result.data.displayName}.`);
-                await loadUsers();
-                return;
-            }
-
-            formError.textContent = result.data?.error || 'Unable to save those changes.';
-            formError.hidden = false;
-            if (result.status === 404) {
-                closeForm();
-                showStatus('That user no longer exists.', true);
-                await loadUsers();
-            }
-        } catch (error) {
-            formError.textContent = 'Unable to save those changes right now.';
-            formError.hidden = false;
-        }
-    });
-
-    cancelButton.addEventListener('click', closeForm);
+    loadUsers();
 };
 
 const hookUsersCatalog = async () => {
