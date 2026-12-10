@@ -34,14 +34,42 @@ export async function getTrainById(req, res) {
 
 // Foundation change: GET /api/trains now uses this function (through
 // src/routes/api-routes.js) instead of querying the database inside the route file.
+
 export async function getAllTrains(req, res) {
   try {
-    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const page = Math.max(
+      1,
+      Number.parseInt(req.query.page, 10) || 1
+    );
+
     const limit = 10;
 
+    // Read and normalize search and filter parameters.
+    const search = String(req.query.search || "").trim();
+    const type = String(req.query.type || "").trim();
+
+    // Only allow supported sorting fields.
+    const allowedSortFields = ["name", "speed", "capacity"];
+
+    const sortBy = allowedSortFields.includes(req.query.sortBy)
+      ? req.query.sortBy
+      : "name";
+
+    const sortOrder = req.query.sortOrder === "desc"
+      ? "desc"
+      : "asc";
+
+    const filters = {
+      search,
+      type,
+      sortBy,
+      sortOrder,
+    };
+
+    // Fetch matching trains and their count.
     const [trains, totalTrains] = await Promise.all([
-      findAllTrains(page, limit),
-      getTrainsCount(),
+      findAllTrains(page, limit, filters),
+      getTrainsCount(filters),
     ]);
 
     const totalPages = Math.ceil(totalTrains / limit);
@@ -53,6 +81,12 @@ export async function getAllTrains(req, res) {
         totalPages,
         totalTrains,
         limit,
+      },
+      filters: {
+        search,
+        type,
+        sortBy,
+        sortOrder,
       },
     });
   } catch (error) {
