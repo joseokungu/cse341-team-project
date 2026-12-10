@@ -737,6 +737,7 @@
       },
       "delete": {
         "summary": "Delete a user",
+        "description": "Users can delete themselves; admins can delete any user. The last admin cannot be deleted.",
         "tags": [
           "Users"
         ],
@@ -821,60 +822,198 @@
               }
             }
           }
-        },
-        "description": "Users can delete themselves; admins can delete any user. The last admin cannot be deleted."
+        }
       }
     },
     "/api/trains": {
       "get": {
-        "summary": "Get all trains",
+        "summary": "Get a paginated list of trains",
+        "description": "Returns trains with optional name search, train type filtering, sorting, and pagination. Search is case-insensitive and matches part of a train name. Train type filtering is case-insensitive and matches the complete type. Search and type filters can be combined. Results are filtered and sorted before pagination. The default page size is 10 trains.\n",
         "tags": [
           "Trains"
         ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "description": "Page number, starting at 1.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "description": "Case-insensitive search for part of a train name.",
+            "schema": {
+              "type": "string",
+              "example": "Series E353"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "description": "Filter by exact train type (case-insensitive).",
+            "schema": {
+              "type": "string",
+              "example": "Steam Excursion"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "description": "Field used to sort the trains.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "name",
+                "speed",
+                "capacity"
+              ],
+              "default": "name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "description": "Sorting direction.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "A JSON array of trains",
+            "description": "Paginated list of trains and applied query filters.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "example": "series-e353"
-                      },
-                      "name": {
-                        "type": "string",
-                        "example": "Series E353 Limited Express"
-                      },
-                      "operator": {
-                        "type": "string"
-                      },
-                      "type": {
-                        "type": "string"
-                      },
-                      "maxSpeedKmh": {
-                        "type": "number"
-                      },
-                      "capacity": {
-                        "type": "number"
-                      },
-                      "powerSource": {
-                        "type": "string"
-                      },
-                      "bestFor": {
-                        "type": "string"
-                      },
-                      "description": {
-                        "type": "string"
-                      },
-                      "imageUrl": {
-                        "type": "string"
-                      },
-                      "imageAlt": {
-                        "type": "string"
+                  "type": "object",
+                  "required": [
+                    "trains",
+                    "pagination",
+                    "filters"
+                  ],
+                  "properties": {
+                    "trains": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "example": "series-e353"
+                          },
+                          "name": {
+                            "type": "string",
+                            "example": "Series E353 Limited Express"
+                          },
+                          "operator": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "example": "Limited Express"
+                          },
+                          "maxSpeedKmh": {
+                            "type": "number",
+                            "example": 130
+                          },
+                          "capacity": {
+                            "type": "number",
+                            "example": 500
+                          },
+                          "powerSource": {
+                            "type": "string"
+                          },
+                          "bestFor": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "imageUrl": {
+                            "type": "string"
+                          },
+                          "imageAlt": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "pagination": {
+                      "type": "object",
+                      "required": [
+                        "currentPage",
+                        "totalPages",
+                        "totalTrains",
+                        "limit"
+                      ],
+                      "properties": {
+                        "currentPage": {
+                          "type": "integer",
+                          "example": 1
+                        },
+                        "totalPages": {
+                          "type": "integer",
+                          "example": 1
+                        },
+                        "totalTrains": {
+                          "type": "integer",
+                          "example": 4
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "example": 10
+                        }
+                      }
+                    },
+                    "filters": {
+                      "type": "object",
+                      "required": [
+                        "search",
+                        "type",
+                        "sortBy",
+                        "sortOrder"
+                      ],
+                      "properties": {
+                        "search": {
+                          "type": "string",
+                          "example": "Series E353"
+                        },
+                        "type": {
+                          "type": "string",
+                          "example": "Limited Express"
+                        },
+                        "sortBy": {
+                          "type": "string",
+                          "enum": [
+                            "name",
+                            "speed",
+                            "capacity"
+                          ],
+                          "example": "name"
+                        },
+                        "sortOrder": {
+                          "type": "string",
+                          "enum": [
+                            "asc",
+                            "desc"
+                          ],
+                          "example": "asc"
+                        }
                       }
                     }
                   }
@@ -883,7 +1022,7 @@
             }
           },
           "500": {
-            "description": "Unexpected server error",
+            "description": "Unexpected server error.",
             "content": {
               "application/json": {
                 "schema": {

@@ -8,6 +8,48 @@
 </section>
 
 <section class="trains-catalog">
+
+    <form id="trains-filters" class="trains-filters">
+        <div class="filter-group">
+            <label for="train-search">Search trains</label>
+            <input
+                type="search"
+                id="train-search"
+                placeholder="Search by train name..."
+            >
+        </div>
+
+        <div class="filter-group">
+            <label for="train-type">Train type</label>
+            <input
+                type="text"
+                id="train-type"
+                placeholder="Enter train type..."
+            >
+        </div>
+
+        <div class="filter-group">
+            <label for="train-sort">Sort by</label>
+            <select id="train-sort">
+                <option value="name">Name</option>
+                <option value="speed">Maximum speed</option>
+                <option value="capacity">Capacity</option>
+            </select>
+        </div>
+
+        <div class="filter-group">
+            <label for="train-sort-order">Sort order</label>
+            <select id="train-sort-order">
+                <option value="asc">Ascending</option>
+                <option value="desc">Descending</option>
+            </select>
+        </div>
+
+        <div class="filter-actions">
+            <button type="submit">Apply filters</button>
+            <button type="button" id="trains-clear">Clear</button>
+        </div>
+    </form>
     <div class="trains-state" id="trains-loading">Loading trains...</div>
     <div class="trains-state trains-error" id="trains-error" hidden></div>
 

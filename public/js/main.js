@@ -217,6 +217,7 @@ const hookTripsCatalog = async () => {
 };
 
 
+
 const hookTrainsCatalog = async () => {
     const listEl = document.getElementById('trains-list');
     const templateEl = document.getElementById('train-card-template');
@@ -228,14 +229,37 @@ const hookTrainsCatalog = async () => {
     const nextButton = document.getElementById('trains-next');
     const pageInfoEl = document.getElementById('trains-page-info');
 
-    if (!listEl || !templateEl) {
+    const filterForm = document.getElementById('trains-filters');
+    const searchInput = document.getElementById('train-search');
+    const typeInput = document.getElementById('train-type');
+    const sortSelect = document.getElementById('train-sort');
+    const sortOrderSelect = document.getElementById('train-sort-order');
+    const clearButton = document.getElementById('trains-clear');
+
+    if (
+        !listEl ||
+        !templateEl ||
+        !filterForm ||
+        !searchInput ||
+        !typeInput ||
+        !sortSelect ||
+        !sortOrderSelect ||
+        !clearButton
+    ) {
         return;
     }
 
     let currentPage = 1;
     let totalPages = 1;
+    let latestRequestId = 0;
 
     const renderTrains = (trains) => {
+        if (trains.length === 0) {
+            listEl.textContent =
+                'No trains match your search and filter criteria.';
+            return;
+        }
+
         const fragment = document.createDocumentFragment();
 
         trains.forEach((train) => {
@@ -248,10 +272,13 @@ const hookTrainsCatalog = async () => {
             card.querySelector('[data-field="name"]').textContent = train.name;
             card.querySelector('[data-field="operator"]').textContent = train.operator;
             card.querySelector('[data-field="type"]').textContent = train.type;
-            card.querySelector('[data-field="speed"]').textContent = `${train.maxSpeedKmh} km/h`;
-            card.querySelector('[data-field="seats"]').textContent = `${train.capacity} seats`;
+            card.querySelector('[data-field="speed"]').textContent =
+                `${train.maxSpeedKmh} km/h`;
+            card.querySelector('[data-field="seats"]').textContent =
+                `${train.capacity} seats`;
             card.querySelector('[data-field="power"]').textContent = train.powerSource;
-            card.querySelector('[data-field="description"]').textContent = train.description;
+            card.querySelector('[data-field="description"]').textContent =
+                train.description;
             card.querySelector('[data-field="best-for"]').textContent = train.bestFor;
 
             fragment.appendChild(card);
@@ -266,24 +293,65 @@ const hookTrainsCatalog = async () => {
         }
 
         paginationEl.hidden = totalPages <= 1;
-        pageInfoEl.textContent = `Page ${currentPage} of ${totalPages}`;
+
+        pageInfoEl.textContent = totalPages === 0
+            ? 'No pages available'
+            : `Page ${currentPage} of ${totalPages}`;
 
         prevButton.disabled = currentPage <= 1;
         nextButton.disabled = currentPage >= totalPages;
     };
 
+    const buildQuery = (page) => {
+        const params = new URLSearchParams({
+            page: String(page),
+        });
+
+        if (searchInput.value.trim()) {
+            params.set('search', searchInput.value.trim());
+        }
+
+        if (typeInput.value.trim()) {
+            params.set('type', typeInput.value.trim());
+        }
+
+        params.set('sortBy', sortSelect.value);
+        params.set('sortOrder', sortOrderSelect.value);
+
+        return params.toString();
+    };
+
     const loadPage = async (page) => {
+        const requestId = ++latestRequestId;
+
         try {
             if (prevButton) prevButton.disabled = true;
             if (nextButton) nextButton.disabled = true;
 
-            const response = await fetch(`/api/trains?page=${page}`);
+            if (loadingEl) {
+                loadingEl.hidden = false;
+            }
+
+            if (errorEl) {
+                errorEl.hidden = true;
+            }
+
+            const response = await fetch(
+                `/api/trains?${buildQuery(page)}`
+            );
 
             if (!response.ok) {
-                throw new Error(`Failed to load trains (${response.status})`);
+                throw new Error(
+                    `Failed to load trains (${response.status})`
+                );
             }
 
             const data = await response.json();
+
+            // Ignore responses from older requests.
+            if (requestId !== latestRequestId) {
+                return;
+            }
 
             renderTrains(data.trains);
 
@@ -291,25 +359,42 @@ const hookTrainsCatalog = async () => {
             totalPages = data.pagination.totalPages;
 
             updatePagination();
-
-            if (loadingEl) {
-                loadingEl.hidden = true;
-            }
         } catch (error) {
-            console.error('Error loading trains:', error);
-
-            if (loadingEl) {
-                loadingEl.hidden = true;
+            if (requestId !== latestRequestId) {
+                return;
             }
+
+            console.error('Error loading trains:', error);
 
             if (errorEl) {
                 errorEl.hidden = false;
                 errorEl.textContent =
                     'Unable to load trains right now. Please try again in a moment.';
             }
+        } finally {
+            if (requestId === latestRequestId && loadingEl) {
+                loadingEl.hidden = true;
+            }
         }
     };
 
+    // Apply search, filtering, and sorting.
+    filterForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        loadPage(1);
+    });
+
+    // Reset all controls and reload the original train list.
+    clearButton.addEventListener('click', () => {
+        searchInput.value = '';
+        typeInput.value = '';
+        sortSelect.value = 'name';
+        sortOrderSelect.value = 'asc';
+
+        loadPage(1);
+    });
+
+    // Preserve the selected filters when changing pages.
     prevButton?.addEventListener('click', () => {
         if (currentPage > 1) {
             loadPage(currentPage - 1);
@@ -322,7 +407,8 @@ const hookTrainsCatalog = async () => {
         }
     });
 
-    await loadPage(currentPage);
+    // Load the first page when the catalog opens.
+    await loadPage(1);
 };
 
 const hookDashboard = async () => {
