@@ -1,12 +1,13 @@
 // This file is the team's complete example of an API controller. Each function
 // calls a model function and returns JSON:
-//   - lists are returned as a plain JSON array (no { trains: [...] } wrapper)
+//   - list endpoints return their data with pagination metadata
 //   - a missing item returns 404 with { error: "..." }
 //   - unexpected failures log the real error on the server and return a safe
 //     500 message, never the database error itself
 import {
   getTrainById as findTrainById,
   getAllTrains as findAllTrains,
+  getTrainsCount,
 } from "../models/trains.js";
 
 export async function getTrainById(req, res) {
@@ -35,9 +36,25 @@ export async function getTrainById(req, res) {
 // src/routes/api-routes.js) instead of querying the database inside the route file.
 export async function getAllTrains(req, res) {
   try {
-    const trains = await findAllTrains();
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = 10;
 
-    return res.status(200).json(trains);
+    const [trains, totalTrains] = await Promise.all([
+      findAllTrains(page, limit),
+      getTrainsCount(),
+    ]);
+
+    const totalPages = Math.ceil(totalTrains / limit);
+
+    return res.status(200).json({
+      trains,
+      pagination: {
+        currentPage: page,
+        totalPages,
+        totalTrains,
+        limit,
+      },
+    });
   } catch (error) {
     console.error("Error fetching trains:", error);
 
