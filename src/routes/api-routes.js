@@ -29,6 +29,8 @@ import {
 } from '../controllers/trips.js';
 import { requireApiLogin, requireApiRole } from '../middleware/auth.js';
 import {
+  getAllSchedulesHandler,
+  getScheduleByIdHandler,
   getSchedulesForTrip,
   getSchedulesForTripAndMonth,
 } from "../controllers/schedules.js";
@@ -666,6 +668,103 @@ router.get('/api/trains', getAllTrains);
  *               $ref: '#/components/schemas/Error'
  */
 router.get('/api/trips', getAllTrips);
+
+/**
+ * @openapi
+ * /api/schedules:
+ *   get:
+ *     summary: Get all schedules
+ *     tags:
+ *       - Schedules
+ *     responses:
+ *       200:
+ *         description: All schedules retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   id:
+ *                     type: integer
+ *                     example: 1
+ *                   tripId:
+ *                     type: string
+ *                     example: alpine-panorama
+ *                   departureTime:
+ *                     type: string
+ *                     example: "08:30"
+ *                   arrivalTime:
+ *                     type: string
+ *                     example: "13:00"
+ *                   daysOfWeek:
+ *                     type: array
+ *                     items:
+ *                       type: string
+ *                   status:
+ *                     type: boolean
+ *                     example: true
+ *       500:
+ *         description: Unexpected server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.get('/api/schedules', getAllSchedulesHandler);
+
+/**
+ * @openapi
+ * /api/schedules/{id}:
+ *   get:
+ *     summary: Get a schedule by ID
+ *     tags:
+ *       - Schedules
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: Numeric schedule ID
+ *         schema:
+ *           type: integer
+ *           example: 1
+ *     responses:
+ *       200:
+ *         description: Schedule retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 id:
+ *                   type: integer
+ *                 tripId:
+ *                   type: string
+ *                 departureTime:
+ *                   type: string
+ *                 arrivalTime:
+ *                   type: string
+ *                 daysOfWeek:
+ *                   type: array
+ *                   items:
+ *                     type: string
+ *                 status:
+ *                   type: boolean
+ *       404:
+ *         description: Schedule not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       500:
+ *         description: Unexpected server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.get('/api/schedules/:id', getScheduleByIdHandler);
 
 /**
  * @openapi

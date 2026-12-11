@@ -13,3 +13,17 @@ export async function getSchedulesByTripId(tripId, month) {
 
   return schedule.find({ tripId }).lean();
 }
+
+export async function getAllSchedules() {
+  return schedule.find({}).lean();
+}
+
+export async function getScheduleById(id) {
+  const scheduleId = Number(id);
+
+  if (!Number.isInteger(scheduleId) || scheduleId < 1) {
+    return null;
+  }
+
+  return schedule.findOne({ id: scheduleId }).lean();
+}
